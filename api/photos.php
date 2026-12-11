@@ -1,13 +1,15 @@
 <?php
 /**
- * API Pustaka Foto Kendaraan
- * Menangani pengambilan, penambahan, dan penghapusan foto kendaraan
+ * API Pustaka Foto Kendaraan (Khusus Admin Terautentikasi)
  */
 require_once __DIR__ . '/config.php';
 
 $db     = getDB();
-$method = $_SERVER['REQUEST_METHOD'];
-$id     = $_GET['id'] ?? null;
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$id     = isset($_GET['id']) ? sanitizeText($_GET['id'], 50) : null;
+
+// Seluruh operasi pustaka foto khusus Admin
+requireAdminAuth($db);
 
 switch ($method) {
 
@@ -17,28 +19,31 @@ switch ($method) {
         break;
 
     case 'POST':
-        $d = getBody();
-        if (empty($d['foto'])) {
-            sendJSON(['error' => 'Foto wajib diisi'], 422);
+        $d    = getBody();
+        $foto = trim((string)($d['foto'] ?? ''));
+        if ($foto === '' || !isValidMediaUrl($foto)) {
+            sendJSON(['error' => 'URL foto tidak valid'], 422);
         }
-        $newId = 'photo-' . time() . '-' . rand(100, 999);
-        execute($db,
+        $newId = generateSecureId('photo');
+        execute(
+            $db,
             "INSERT INTO vehicle_photos (id, foto) VALUES (?, ?)",
-            [$newId, $d['foto']],
+            [$newId, $foto],
             'ss'
         );
-        sendJSON(['success' => true, 'id' => $newId, 'foto' => $d['foto']], 201);
+        sendJSON(['success' => true, 'id' => $newId, 'foto' => $foto], 201);
         break;
 
     case 'PUT':
         if (!$id) {
             sendJSON(['error' => 'ID diperlukan'], 400);
         }
-        $d = getBody();
-        if (empty($d['foto'])) {
-            sendJSON(['error' => 'Foto wajib diisi'], 422);
+        $d    = getBody();
+        $foto = trim((string)($d['foto'] ?? ''));
+        if ($foto === '' || !isValidMediaUrl($foto)) {
+            sendJSON(['error' => 'URL foto tidak valid'], 422);
         }
-        execute($db, "UPDATE vehicle_photos SET foto = ? WHERE id = ?", [$d['foto'], $id], 'ss');
+        execute($db, "UPDATE vehicle_photos SET foto = ? WHERE id = ?", [$foto, $id], 'ss');
         sendJSON(['success' => true]);
         break;
 

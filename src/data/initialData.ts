@@ -5,21 +5,21 @@
 
 import { BusArmada, BlogPost, AdBanner, VisitorStat, ContactMessage, VehiclePhoto, HeroBackground } from '../types';
 
-// Import local bus fleet photos uploaded by user
-import bus31Seat from '../../assets/image/armada/bus-31-seat.png';
-import bus35Seat from '../../assets/image/armada/bus-35-seat.png';
-import bus50Seat from '../../assets/image/armada/bus-50-seat.jpg';
-import bus59Seat from '../../assets/image/armada/bus-59-seat.png';
-import elfLong from '../../assets/image/armada/elf-long.png';
-import hiaceLuxury from '../../assets/image/armada/hiace-luxury.png';
-import hiaceStandart from '../../assets/image/armada/hiace-standart.png';
+// Local bus fleet photos served statically under public/image/
+const bus31Seat = '/image/armada/bus-31-seat.png';
+const bus35Seat = '/image/armada/bus-35-seat.png';
+const bus50Seat = '/image/armada/bus-50-seat.jpg';
+const bus59Seat = '/image/armada/bus-59-seat.png';
+const elfLong = '/image/armada/elf-long.png';
+const hiaceLuxury = '/image/armada/hiace-luxury.png';
+const hiaceStandart = '/image/armada/hiace-standart.png';
 
-// Import local destination photos uploaded by user
-import baliImg from '../../assets/image/destinasi/bali.jpg';
-import borobudurImg from '../../assets/image/destinasi/borobudur.jpg';
-import gunungImg from '../../assets/image/destinasi/gunung.jpg';
-import prambananImg from '../../assets/image/destinasi/prambanan.jpg';
-import rajaAmpatImg from '../../assets/image/destinasi/raja-ampat.jpg';
+// Local destination photos served statically under public/image/
+const baliImg = '/image/destinasi/bali.jpg';
+const borobudurImg = '/image/destinasi/borobudur.jpg';
+const gunungImg = '/image/destinasi/gunung.jpg';
+const prambananImg = '/image/destinasi/prambanan.jpg';
+const rajaAmpatImg = '/image/destinasi/raja-ampat.jpg';
 
 export const initialBuses: BusArmada[] = [
   {
@@ -30,6 +30,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 900000,
     fitur: ['AC Dual Zone', 'Charger Port', 'Audio System', 'Reclining Seat', 'Bagasi Luas', 'Captain Seat'],
     foto: hiaceStandart,
+    galeri: [],
     deskripsi: 'Toyota Innova Zenix MPV Premium menawarkan kenyamanan berkendara kelas atas dengan performa mesin hybrid yang senyap dan hemat bahan bakar. Sangat cocok untuk perjalanan dinas perkotaan maupun wisata keluarga kecil.',
     status: 'Tersedia'
   },
@@ -41,6 +42,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 3800000,
     fitur: ['WiFi', 'Double Decker 2 Lantai', 'AC', 'Karaoke System', '10 Android TV', 'Reclining Seat 2-2', 'Dispenser Air'],
     foto: bus59Seat,
+    galeri: [],
     deskripsi: 'Mengusung teknologi double-decker (dua tingkat) yang memberikan sensasi perjalanan yang menyenangkan dengan view pemandangan lebih lapang dari lantai atas. Dilengkapi total 59 kursi ergonomis dengan legrest, bantal, selimut, serta sistem filtrasi udara kabin terkini.',
     status: 'Tersedia'
   },
@@ -52,6 +54,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 2400000,
     fitur: ['AC Super Dingin', 'Karaoke Smart TV', 'USB Port Charger', 'Reclining Seat', 'Bagasi Luas', 'Cool Box'],
     foto: bus31Seat,
+    galeri: [],
     deskripsi: 'Bus medium yang gesit dan lincah, sangat direkomendasikan untuk berekreasi bersama keluarga besar menempuh area wisata pegunungan berjalur sempit. Memiliki konfigurasi kursi 2-1 maupun 2-2 yang luas.',
     status: 'Tersedia'
   },
@@ -63,6 +66,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 1700000,
     fitur: ['Captain Seats Leather', 'Pijatan Kursi Elektrik', 'AC Dual Zone', 'Smart screen TV', 'Karaoke', 'Sound System Venom'],
     foto: hiaceLuxury,
+    galeri: [],
     deskripsi: 'Microbus premium dengan kenyamanan mobil sedan mewah. Kabin dimodifikasi khusus dengan sentuhan kayu (wood panel), kursi pijat kulit premium yang bisa berputar, ambient lighting romantis, dan peredaman kabin menyeluruh demi privasi maksimal rombongan VIP Anda.',
     status: 'Tersedia'
   },
@@ -74,6 +78,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 3400000,
     fitur: ['WiFi', 'AC', 'DVD Karaoke', 'Dispenser & Kopi', 'Bantal Selimut', 'USB Charger Tap', 'Air Suspension'],
     foto: bus50Seat,
+    galeri: [],
     deskripsi: 'Super High Deck karoseri Adi Putro yang legendaris, memberikan sudut pandang penumpang bagian depan sangat luas terbebas dari sekat topi kaca luar. Pilihan utama untuk tur instansi atau rombongan studi berwisata antar kota antar provinsi.',
     status: 'Tersedia'
   },
@@ -85,6 +90,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 1300000,
     fitur: ['AC Ducting', 'DVD Audio Player', 'USB Charger', 'Reclining Seat standard', 'Kabin Lega'],
     foto: elfLong,
+    galeri: [],
     deskripsi: 'Maksimum kapasitas dengan harga ekonomis. Cocok untuk mengantar rombongan lamaran perkawinan, ziarah, mudik bareng, atau antar-jemput karyawan industri dengan rute menantang yang tidak mungkin dilalui bus besar.',
     status: 'Tersedia'
   },
@@ -96,6 +102,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 2600000,
     fitur: ['AC Dual Zone', 'Karaoke Smart TV', 'USB Port Charger', 'Reclining Seat', 'Bagasi Ekstra Luas', 'Cool Box'],
     foto: bus35Seat,
+    galeri: [],
     deskripsi: 'Pilihan kapasitas medium yang lebih besar, menawarkan 35 kursi ergonomis yang nyaman bagi rombongan studi banding, ziarah, maupun pariwisata keluarga menengah.',
     status: 'Tersedia'
   },
@@ -107,6 +114,7 @@ export const initialBuses: BusArmada[] = [
     hargaSewa: 1400000,
     fitur: ['AC Dingin Merata', 'DVD Player', 'USB Charger', 'Nyaman Standard', 'Hemat BBM'],
     foto: hiaceStandart,
+    galeri: [],
     deskripsi: 'Model standar Hiace Commuter yang melegenda, andalan utama perjalanan keluarga, shuttle antar jemput instansi, dan wisata rombongan kecil dengan kenyamanan yang dapat diandalkan.',
     status: 'Tersedia'
   }
@@ -132,6 +140,7 @@ Konsultasikan kebutuhan perjalanan Anda kepada admin ABBATA WISATA melalui tombo
     tanggal: '2026-05-28',
     penulis: 'Hendrawan Pratama (Fleet Manager)',
     foto: borobudurImg,
+    galeri: [],
     status: 'Diterbitkan',
     views: 145
   },
@@ -152,6 +161,7 @@ Jika memiliki waktu lebih, Anda dapat bergeser ke Kawah Putih di Ciwidey. Nikmat
     tanggal: '2026-05-25',
     penulis: 'Siti Rahmawati (Tour Planner)',
     foto: gunungImg,
+    galeri: [],
     status: 'Diterbitkan',
     views: 98
   },
@@ -173,6 +183,7 @@ Kini, demi standar pelayanan premium, armada utama Big Bus Scania dan Double Dec
     tanggal: '2026-05-20',
     penulis: 'Bambang Widjojo (Senior Engineer)',
     foto: prambananImg,
+    galeri: [],
     status: 'Diterbitkan',
     views: 210
   },
@@ -193,6 +204,7 @@ Cicipi sajian nasi dengan cacahan nangka muda bumbu kelapa parut pedas harum di 
     tanggal: '2026-05-15',
     penulis: 'Rian Hidayat (Senior Guide)',
     foto: baliImg,
+    galeri: [],
     status: 'Diterbitkan',
     views: 189
   },
@@ -217,6 +229,7 @@ Konsultasikan kebutuhan sasis sewaan pariwisata Anda bersama sales representatif
     tanggal: '2026-06-01',
     penulis: 'Bambang Widjojo (Senior Engineer)',
     foto: rajaAmpatImg,
+    galeri: [],
     status: 'Diterbitkan',
     views: 312
   },
@@ -238,7 +251,7 @@ Mulailah ziarah secara berurutan agar rute tidak tumpang tindih. Sebagai contoh 
 5. Sunan Drajat (Lamongan)
 6. Sunan Gresik & Sunan Giri (Gresik)
 7. Sunan Ampel (Surabaya)
-8. Sunan Gunung Jati (kembali pulang atau diteruskan ke makam KH Abdurrahman Wahid/Gus Dur di Jombang).
+8. Sunan Gunung Jati (kembali pulang or diteruskan ke makam KH Abdurrahman Wahid/Gus Dur di Jombang).
 
 ### 3. Istirahat Cukup & Kepatuhan Protokol Supir
 Pastikan supir bus mendapatkan waktu istirahat yang layak minimal 8 jam setelah mengemudikan bus pariwisata. Di ABBATA WISATA, kami menerapkan kebijakan ketat **dua supir resmi (driver utama & driver cadangan)** untuk setiap sewa perjalanan overland ziarah Wali Songo demi menjamin keamanan maksimum jamaah ummat.
@@ -247,6 +260,7 @@ Atur jadwal ziarah berkah Anda sekarang bersama ABBATA WISATA dan nikmati penawa
     tanggal: '2026-06-02',
     penulis: 'Ustadz H. Ahmad Ridwan (Tour Advisor)',
     foto: borobudurImg,
+    galeri: [],
     status: 'Diterbitkan',
     views: 420
   }
@@ -258,7 +272,7 @@ export const initialBanners: AdBanner[] = [
     judul: 'Promo Libur Sekolah: Diskon Sewa Bus 15%!',
     deskripsi: 'Khusus penyewaan unit Big Bus & Medium Bus selama bulan Juni-Juli 2026. Free souvenir merchandise pariwisata khas untuk seluruh siswa rombongan.',
     foto: 'https://images.unsplash.com/photo-1539635278303-d4002c07eae3?auto=format&fit=crop&q=90&w=1200',
-    link: 'https://wa.me/628211588758?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20tertarik%20dengan%20Promo%20Libur%20Sekolah%20Diskon%2015%',
+    link: 'https://wa.me/6281909659111?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20tertarik%20dengan%20Promo%20Libur%20Sekolah%20Diskon%2015%',
     posisi: 'Hero Promo',
     status: 'Aktif',
     klikCount: 54
@@ -268,7 +282,7 @@ export const initialBanners: AdBanner[] = [
     judul: 'Sewa Hiace Premio Mulai Rp 1.5 Juta per Hari',
     deskripsi: 'Harga net sewa harian all-in (armada, driver handal, bbm) khusus rute dalam kota Jabodetabek.',
     foto: 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=90&w=1200',
-    link: 'https://wa.me/628211588758?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20ingin%20tanya%20sewa%20Hiace%20Premio%20mulai%201.5%20juta',
+    link: 'https://wa.me/6281909659111?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20ingin%20tanya%20sewa%20Hiace%20Premio%20mulai%201.5%20juta',
     posisi: 'Sidebar Blog',
     status: 'Aktif',
     klikCount: 32
@@ -276,13 +290,13 @@ export const initialBanners: AdBanner[] = [
 ];
 
 export const initialStats: VisitorStat[] = [
-  { tanggal: '24 Mei', views: 420, pengunjungUtama: 156, bookingDirect: 28, kontakFormSubmit: 11 },
-  { tanggal: '25 Mei', views: 512, pengunjungUtama: 204, bookingDirect: 36, kontakFormSubmit: 14 },
-  { tanggal: '26 Mei', views: 490, pengunjungUtama: 198, bookingDirect: 32, kontakFormSubmit: 9 },
-  { tanggal: '27 Mei', views: 630, pengunjungUtama: 282, bookingDirect: 49, kontakFormSubmit: 20 },
-  { tanggal: '28 Mei', views: 720, pengunjungUtama: 310, bookingDirect: 58, kontakFormSubmit: 25 },
-  { tanggal: '29 Mei', views: 805, pengunjungUtama: 345, bookingDirect: 67, kontakFormSubmit: 30 },
-  { tanggal: '30 Mei', views: 890, pengunjungUtama: 395, bookingDirect: 84, kontakFormSubmit: 36 },
+  { tanggal: '2026-05-24', views: 420, pengunjungUtama: 156, bookingDirect: 28, kontakFormSubmit: 11 },
+  { tanggal: '2026-05-25', views: 512, pengunjungUtama: 204, bookingDirect: 36, kontakFormSubmit: 14 },
+  { tanggal: '2026-05-26', views: 490, pengunjungUtama: 198, bookingDirect: 32, kontakFormSubmit: 9 },
+  { tanggal: '2026-05-27', views: 630, pengunjungUtama: 282, bookingDirect: 49, kontakFormSubmit: 20 },
+  { tanggal: '2026-05-28', views: 720, pengunjungUtama: 310, bookingDirect: 58, kontakFormSubmit: 25 },
+  { tanggal: '2026-05-29', views: 805, pengunjungUtama: 345, bookingDirect: 67, kontakFormSubmit: 30 },
+  { tanggal: '2026-05-30', views: 890, pengunjungUtama: 395, bookingDirect: 84, kontakFormSubmit: 36 },
 ];
 
 export const initialMessages: ContactMessage[] = [

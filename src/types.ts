@@ -6,11 +6,12 @@
 export interface BusArmada {
   id: string;
   nama: string;
-  kategori: 'City Car' | 'Mini Bus' | 'Medium Bus' | 'Big Bus';
+  kategori: 'City Car' | 'Mini Bus' | 'Medium Bus' | 'Big Bus' | 'Luxury';
   kapasitas: number;
   hargaSewa: number; // per hari dalam Rupiah
   fitur: string[]; // e.g. ["AC", "Karaoke", "Toilet", "Wifi", "Reclining Seat", "USB Charger"]
   foto: string;
+  galeri?: string[]; // foto tambahan (carousel)
   deskripsi: string;
   status: 'Tersedia' | 'Disewa' | 'Perbaikan';
 }
@@ -23,6 +24,7 @@ export interface BlogPost {
   tanggal: string;
   penulis: string;
   foto: string;
+  galeri?: string[]; // foto tambahan (carousel)
   status: 'Draf' | 'Diterbitkan';
   views: number;
 }

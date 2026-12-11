@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   LayoutDashboard, 
   Car, 
   Newspaper, 
-  Image, 
   Inbox, 
   Plus, 
   Trash2, 
@@ -34,7 +33,13 @@ import {
   Image as ImageIcon,
   Menu,
   Database,
-  Sparkles
+  Sparkles,
+  ShieldCheck,
+  History,
+  Download,
+  UserCheck,
+  RefreshCw,
+  Loader2
 } from 'lucide-react';
 import { 
   AreaChart, 
@@ -49,8 +54,15 @@ import {
   ResponsiveContainer 
 } from 'recharts';
 import { BusArmada, BlogPost, AdBanner, VisitorStat, ContactMessage, VehiclePhoto, HeroBackground } from '../types';
-import abbataLogo from '../../assets/image/profile/logo-abbata.png';
-import { apiPhotos, apiBackgrounds, uploadImage } from '../api';
+const abbataLogo = '/image/profile/logo-abbata.png';
+import { apiPhotos, apiBackgrounds, uploadImage, apiSystem } from '../api';
+
+function getLocalISODate(d: Date = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function compressImage(base64Str: string, maxWidth = 1000, quality = 0.7): Promise<string> {
   return new Promise((resolve) => {
@@ -58,7 +70,7 @@ function compressImage(base64Str: string, maxWidth = 1000, quality = 0.7): Promi
       resolve(base64Str);
       return;
     }
-    const img = new Image();
+    const img = new window.Image();
     img.src = base64Str;
     img.onload = () => {
       const canvas = document.createElement('canvas');
@@ -134,13 +146,223 @@ export default function AdminPanel({
   onDeleteBackground,
   onLogout
 }: AdminPanelProps) {
-  const [activeSubMenu, setActiveSubMenu] = useState<'dash' | 'bus' | 'blog' | 'banner' | 'inbox' | 'photos' | 'backgrounds' | 'optimizer'>('dash');
+  const [activeSubMenu, setActiveSubMenu] = useState<'dash' | 'bus' | 'blog' | 'banner' | 'inbox' | 'photos' | 'backgrounds' | 'optimizer' | 'system'>('dash');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const selectSubMenu = (menu: 'dash' | 'bus' | 'blog' | 'banner' | 'inbox' | 'photos' | 'backgrounds' | 'optimizer') => {
+  // --- STATE UNTUK FILTER TANGGAL STATS ---
+  const [filterType, setFilterType] = useState<'7days' | '30days' | 'thisMonth' | 'thisYear' | 'all' | 'custom'>('7days');
+  const [startDate, setStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 6); // 7 days including today
+    return getLocalISODate(d);
+  });
+  const [endDate, setEndDate] = useState<string>(() => {
+    return getLocalISODate();
+  });
+
+  useEffect(() => {
+    const today = new Date();
+    const todayStr = getLocalISODate(today);
+    
+    if (filterType === '7days') {
+      const d = new Date();
+      d.setDate(today.getDate() - 6);
+      setStartDate(getLocalISODate(d));
+      setEndDate(todayStr);
+    } else if (filterType === '30days') {
+      const d = new Date();
+      d.setDate(today.getDate() - 29);
+      setStartDate(getLocalISODate(d));
+      setEndDate(todayStr);
+    } else if (filterType === 'thisMonth') {
+      const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+      setStartDate(getLocalISODate(firstDay));
+      setEndDate(todayStr);
+    } else if (filterType === 'thisYear') {
+      const firstDay = new Date(today.getFullYear(), 0, 1);
+      setStartDate(getLocalISODate(firstDay));
+      setEndDate(todayStr);
+    }
+  }, [filterType]);
+
+  const normalizeDate = useCallback((tanggal: string) => {
+    if (!tanggal) return '';
+    const clean = tanggal.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      return clean;
+    }
+    
+    // Parse old 'DD Mmm' format
+    const parts = clean.split(/\s+/);
+    if (parts.length >= 2) {
+      const day = parts[0].padStart(2, '0');
+      const monthStr = parts[1].toLowerCase();
+      
+      const monthMap: Record<string, string> = {
+        'jan': '01', 'januari': '01', 'january': '01',
+        'feb': '02', 'februari': '02', 'february': '02',
+        'mar': '03', 'maret': '03', 'march': '03',
+        'apr': '04', 'april': '04',
+        'mei': '05', 'may': '05',
+        'jun': '06', 'juni': '06', 'june': '06',
+        'jul': '07', 'juli': '07', 'july': '07',
+        'agt': '08', 'aug': '08', 'agustus': '08', 'august': '08',
+        'sep': '09', 'september': '09',
+        'okt': '10', 'oct': '10', 'oktober': '10', 'october': '10',
+        'nov': '11', 'november': '11',
+        'des': '12', 'dec': '12', 'desember': '12', 'december': '12'
+      };
+      
+      const month = monthMap[monthStr.substring(0, 3)] || '05';
+      const year = parts[2] || '2026'; // Default to 2026 for initialData
+      return `${year}-${month}-${day}`;
+    }
+    return clean;
+  }, []);
+
+  const formatTanggalIndo = useCallback((dateStr: string, includeYear = false) => {
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    const year = parts[0];
+    const monthIdx = parseInt(parts[1]) - 1;
+    const day = parseInt(parts[2]);
+    
+    const monthsInd = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+    const monthName = monthsInd[monthIdx] || '';
+    
+    return includeYear ? `${day} ${monthName} ${year}` : `${day} ${monthName}`;
+  }, []);
+
+  // --- DYNAMICALLY RESOLVED & POPULATED STATS ---
+  const processedStats = React.useMemo(() => {
+    // 1. Normalize all existing db stats to YYYY-MM-DD
+    const normalizedDbStats = stats.map(s => ({
+      ...s,
+      normalizedDate: normalizeDate(s.tanggal)
+    })).filter(s => s.normalizedDate);
+
+    // 2. Generate list of dates in the range
+    const datesInRange: string[] = [];
+    if (filterType !== 'all') {
+      const curr = new Date(`${startDate}T00:00:00`);
+      const limit = new Date(`${endDate}T00:00:00`);
+      // Safety limit & guard against Invalid Date
+      if (!Number.isNaN(curr.getTime()) && !Number.isNaN(limit.getTime())) {
+        let count = 0;
+        while (curr <= limit && count < 1000) {
+          datesInRange.push(getLocalISODate(curr));
+          curr.setDate(curr.getDate() + 1);
+          count++;
+        }
+      }
+    } else {
+      // For 'all' filter, use all dates that exist in db stats, sorted chronologically
+      const allDates = Array.from(new Set(normalizedDbStats.map(s => s.normalizedDate))).sort();
+      datesInRange.push(...allDates);
+    }
+
+    // 3. Map dates to DB stats or fallback
+    const result: VisitorStat[] = datesInRange.map(dateStr => {
+      const match = normalizedDbStats.find(s => s.normalizedDate === dateStr);
+      const dateDisplay = formatTanggalIndo(dateStr, filterType === 'all' || filterType === 'thisYear' || filterType === 'custom');
+
+      if (match) {
+        return {
+          ...match,
+          tanggal: dateDisplay // Use display date for charts/tables
+        };
+      } else {
+        // Check if there is mock behavior needed, e.g., if stats is empty
+        const isStaticMock = stats.length === 0 || (stats.length === 7 && stats[0]?.tanggal === '2026-05-24' && stats[6]?.tanggal === '2026-05-30');
+        if (isStaticMock && dateStr >= '2026-05-24' && dateStr <= '2026-05-30') {
+          // Find if we have it in initialStats
+          const initialMatch = [
+            { tanggal: '2026-05-24', views: 420, pengunjungUtama: 156, bookingDirect: 28, kontakFormSubmit: 11 },
+            { tanggal: '2026-05-25', views: 512, pengunjungUtama: 204, bookingDirect: 36, kontakFormSubmit: 14 },
+            { tanggal: '2026-05-26', views: 490, pengunjungUtama: 198, bookingDirect: 32, kontakFormSubmit: 9 },
+            { tanggal: '2026-05-27', views: 630, pengunjungUtama: 282, bookingDirect: 49, kontakFormSubmit: 20 },
+            { tanggal: '2026-05-28', views: 720, pengunjungUtama: 310, bookingDirect: 58, kontakFormSubmit: 25 },
+            { tanggal: '2026-05-29', views: 805, pengunjungUtama: 345, bookingDirect: 67, kontakFormSubmit: 30 },
+            { tanggal: '2026-05-30', views: 890, pengunjungUtama: 395, bookingDirect: 84, kontakFormSubmit: 36 },
+          ].find(m => m.tanggal === dateStr);
+
+          if (initialMatch) {
+            return {
+              ...initialMatch,
+              tanggal: dateDisplay
+            };
+          }
+        }
+
+        // Default empty stats for this day
+        return {
+          tanggal: dateDisplay,
+          views: 0,
+          pengunjungUtama: 0,
+          bookingDirect: 0,
+          kontakFormSubmit: 0
+        };
+      }
+    });
+
+    return result;
+  }, [stats, filterType, startDate, endDate, normalizeDate, formatTanggalIndo]);
+
+  // --- SYSTEM LOGS & ACTIVE SESSIONS STATES ---
+  const [systemLogs, setSystemLogs] = useState<any[]>([]);
+  const [activeAdmins, setActiveAdmins] = useState<any[]>([]);
+  const [systemLoading, setSystemLoading] = useState(false);
+  const [backupDownloading, setBackupDownloading] = useState(false);
+  const [logFilter, setLogFilter] = useState('');
+
+  const handleDownloadBackup = async () => {
+    if (backupDownloading) return;
+    setBackupDownloading(true);
+    try {
+      await apiSystem.downloadBackup();
+    } catch (err: any) {
+      alert('Gagal mengunduh cadangan database: ' + (err?.message || 'Terjadi kesalahan'));
+    } finally {
+      setBackupDownloading(false);
+    }
+  };
+
+  const loadSystemData = useCallback(async () => {
+    setSystemLoading(true);
+    try {
+      const [logsData, activeUsersData] = await Promise.all([
+        apiSystem.getLogs().catch(() => []),
+        apiSystem.getActiveUsers().catch(() => [])
+      ]);
+      setSystemLogs(logsData);
+      setActiveAdmins(activeUsersData);
+    } catch (err) {
+      console.error('Failed to load system log data:', err);
+    } finally {
+      setSystemLoading(false);
+    }
+  }, []);
+
+  const selectSubMenu = (menu: 'dash' | 'bus' | 'blog' | 'banner' | 'inbox' | 'photos' | 'backgrounds' | 'optimizer' | 'system') => {
     setActiveSubMenu(menu);
     setMobileSidebarOpen(false);
+    if (menu === 'system') {
+      loadSystemData();
+    }
   };
+
+  useEffect(() => {
+    if (activeSubMenu !== 'system') return;
+    const interval = setInterval(async () => {
+      try {
+        const activeUsersData = await apiSystem.getActiveUsers().catch(() => []);
+        setActiveAdmins(activeUsersData);
+      } catch (err) {
+        console.warn('Failed periodic active users fetch:', err);
+      }
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [activeSubMenu, loadSystemData]);
 
   // --- MODAL & EDITOR STATES ---
   const [showBusModal, setShowBusModal] = useState(false);
@@ -156,6 +378,8 @@ export default function AdminPanel({
   const [busImageBase64, setBusImageBase64] = useState<string>('');
   const [blogImageBase64, setBlogImageBase64] = useState<string>('');
   const [bannerImageBase64, setBannerImageBase64] = useState<string>('');
+  const [busGaleri, setBusGaleri] = useState<string[]>([]);
+  const [blogGaleri, setBlogGaleri] = useState<string[]>([]);
 
   // --- FASILITAS (FITUR) STATE for click-toggle UI ---
   const FASILITAS_PRESET = [
@@ -374,6 +598,39 @@ export default function AdminPanel({
     }
   };
 
+  const handleGaleriUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'bus' | 'blog') => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const imageUrl = await uploadImage(file, { maxWidth: 1000, quality: 75 });
+        if (target === 'bus') {
+          setBusGaleri(prev => [...prev, imageUrl]);
+          await onAddPhoto(imageUrl);
+        } else {
+          setBlogGaleri(prev => [...prev, imageUrl]);
+        }
+      } catch (err) {
+        console.error('Gallery upload failed, fallback to base64:', err);
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          const originalBase64 = reader.result as string;
+          const compressedBase64 = await compressImage(originalBase64);
+          if (target === 'bus') {
+            setBusGaleri(prev => [...prev, compressedBase64]);
+            await onAddPhoto(compressedBase64);
+          } else {
+            setBlogGaleri(prev => [...prev, compressedBase64]);
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+    e.target.value = '';
+  };
+
   // --- RICH TEXT INSERT HELPER ---
   const insertMarkup = (type: 'bold' | 'italic' | 'h1' | 'h2' | 'quote' | 'list' | 'large') => {
     const textarea = document.getElementById('blog-editor-textarea') as HTMLTextAreaElement;
@@ -419,7 +676,42 @@ export default function AdminPanel({
     }, 50);
   };
 
-  // --- SIMPLE MARKDOWN PREVIEW PARSER ---
+  // --- SAFE MARKDOWN PREVIEW PARSER (XSS-SAFE REACT ELEMENTS, NO dangerouslySetInnerHTML) ---
+  const renderInlinePreview = (line: string): React.ReactNode => {
+    const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*|<span class="text-lg font-bold">[^<]*<\/span>)/g;
+    const nodes: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    let keyIdx = 0;
+
+    while ((match = tokenRegex.exec(line)) !== null) {
+      if (match.index > lastIndex) {
+        nodes.push(line.slice(lastIndex, match.index));
+      }
+      const token = match[0];
+      if (token.startsWith('**') && token.endsWith('**')) {
+        nodes.push(<strong key={`b-${keyIdx++}`}>{token.slice(2, -2)}</strong>);
+      } else if (token.startsWith('*') && token.endsWith('*')) {
+        nodes.push(<em key={`i-${keyIdx++}`}>{token.slice(1, -1)}</em>);
+      } else if (token.startsWith('<span class="text-lg font-bold">') && token.endsWith('</span>')) {
+        nodes.push(
+          <span key={`l-${keyIdx++}`} className="text-base font-bold text-violet-600">
+            {token.slice('<span class="text-lg font-bold">'.length, -'</span>'.length)}
+          </span>
+        );
+      } else {
+        nodes.push(token);
+      }
+      lastIndex = tokenRegex.lastIndex;
+    }
+
+    if (lastIndex < line.length) {
+      nodes.push(line.slice(lastIndex));
+    }
+
+    return nodes.length > 0 ? nodes : line;
+  };
+
   const parseMarkdown = (md: string) => {
     if (!md) return <span className="text-slate-400 italic">Belum ada konten ditulis. Gunakan bilah alat di atas untuk mulai menulis...</span>;
     
@@ -438,13 +730,7 @@ export default function AdminPanel({
         return <li key={idx} className="list-disc list-inside ml-2 my-1 text-slate-700 font-sans">{line.replace('- ', '')}</li>;
       }
 
-      // Inline styles bold/italic/large
-      const html = line
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        .replace(/<span class="text-lg font-bold">(.*?)<\/span>/g, '<span class="text-base font-bold text-violet-600">$1</span>');
-
-      return <p key={idx} className="min-h-[1.2em] my-1 text-slate-700 font-sans" dangerouslySetInnerHTML={{ __html: html }}></p>;
+      return <p key={idx} className="min-h-[1.2em] my-1 text-slate-700 font-sans">{renderInlinePreview(line)}</p>;
     });
   };
 
@@ -460,7 +746,8 @@ export default function AdminPanel({
       kapasitas: parseInt(formData.get('kapasitas') as string) || 30,
       hargaSewa: editingBus ? editingBus.hargaSewa : 0,
       fitur: selectedFitur.length > 0 ? selectedFitur : [],
-      foto: busImageBase64 || (formData.get('foto') as string) || 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
+      foto: busImageBase64 || (editingBus ? editingBus.foto : '') || 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
+      galeri: busGaleri,
       deskripsi: formData.get('deskripsi') as string,
       status: formData.get('status') as any,
     };
@@ -479,6 +766,7 @@ export default function AdminPanel({
     setShowBusModal(false);
     setEditingBus(null);
     setBusImageBase64('');
+    setBusGaleri([]);
     setSelectedFitur([]);
     setCustomFiturInput('');
   };
@@ -500,9 +788,10 @@ export default function AdminPanel({
       ringkasan: formData.get('ringkasan') as string,
       konten: blogContent,
       penulis: formData.get('penulis') as string,
-      foto: blogImageBase64 || (formData.get('foto') as string) || 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
+      foto: blogImageBase64 || (editingBlog ? editingBlog.foto : '') || 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
+      galeri: blogGaleri,
       status: formData.get('status') as any,
-      tanggal: new Date().toISOString().split('T')[0]
+      tanggal: editingBlog?.tanggal || getLocalISODate()
     };
 
     if (editingBlog) {
@@ -520,6 +809,7 @@ export default function AdminPanel({
     setShowBlogModal(false);
     setEditingBlog(null);
     setBlogImageBase64('');
+    setBlogGaleri([]);
     setBlogContent('');
   };
 
@@ -538,7 +828,7 @@ export default function AdminPanel({
     const bannerForm = {
       judul: formData.get('judul') as string,
       deskripsi: formData.get('deskripsi') as string,
-      foto: bannerImageBase64 || (formData.get('foto') as string) || 'https://images.unsplash.com/photo-1517840901100-8179e982acb7?auto=format&fit=crop&q=80&w=800',
+      foto: bannerImageBase64 || (editingBanner ? editingBanner.foto : '') || 'https://images.unsplash.com/photo-1517840901100-8179e982acb7?auto=format&fit=crop&q=80&w=800',
       link: formData.get('link') as string,
       posisi: formData.get('posisi') as any,
       status: formData.get('status') as any,
@@ -716,7 +1006,7 @@ export default function AdminPanel({
                   : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <Image className="w-4 h-4" />
+              <ImageIcon className="w-4 h-4" />
               <span>Banner Iklan ({banners.length})</span>
             </button>
 
@@ -749,6 +1039,18 @@ export default function AdminPanel({
             >
               <Database className="w-4 h-4" />
               <span>Optimasi Database</span>
+            </button>
+
+            <button
+              onClick={() => selectSubMenu('system')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer outline-none ${
+                activeSubMenu === 'system' 
+                  ? 'bg-gradient-to-r from-brand-600 via-brand-500 to-brand-400 text-navy-950 shadow-lg shadow-brand-500/15' 
+                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Sistem & Log</span>
             </button>
           </div>
         </div>
@@ -812,7 +1114,7 @@ export default function AdminPanel({
                 <div className="text-[10px] font-extrabold tracking-widest text-slate-450 uppercase">Total Kunjungan (Views)</div>
                 <div className="text-2xl font-black mt-1 text-blue-600 flex items-center gap-1.5 font-heading">
                   <Eye className="w-5 h-5 text-blue-500" />
-                  <span>{stats.reduce((sum, s) => sum + s.views, 0).toLocaleString('id-ID')} Kali</span>
+                  <span>{processedStats.reduce((sum, s) => sum + s.views, 0).toLocaleString('id-ID')} Kali</span>
                 </div>
               </div>
 
@@ -820,7 +1122,7 @@ export default function AdminPanel({
                 <div className="text-[10px] font-extrabold tracking-widest text-slate-450 uppercase">Pengunjung Unik (Unique)</div>
                 <div className="text-2xl font-black mt-1 text-indigo-650 flex items-center gap-1.5 font-heading">
                   <Users className="w-5 h-5 text-indigo-500" />
-                  <span>{stats.reduce((sum, s) => sum + s.pengunjungUtama, 0).toLocaleString('id-ID')} Orang</span>
+                  <span>{processedStats.reduce((sum, s) => sum + s.pengunjungUtama, 0).toLocaleString('id-ID')} Orang</span>
                 </div>
               </div>
 
@@ -828,7 +1130,7 @@ export default function AdminPanel({
                 <div className="text-[10px] font-extrabold tracking-widest text-slate-450 uppercase">Total Booking Clicked (WA)</div>
                 <div className="text-2xl font-black mt-1 text-emerald-600 flex items-center gap-1.5 font-heading">
                   <TrendingUp className="w-5 h-5 text-emerald-500" />
-                  <span>{stats.reduce((sum, s) => sum + s.bookingDirect, 0)} Klik</span>
+                  <span>{processedStats.reduce((sum, s) => sum + s.bookingDirect, 0)} Klik</span>
                 </div>
               </div>
 
@@ -841,19 +1143,83 @@ export default function AdminPanel({
               </div>
             </div>
 
+            {/* Filter Tanggal Statistik */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="bg-slate-50 p-2.5 rounded-xl text-slate-500">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-xs tracking-wider uppercase text-slate-400 leading-none">Periode Statistik</h3>
+                  <p className="text-sm font-black text-slate-800 mt-1 font-heading">
+                    {filterType === 'all' 
+                      ? 'Semua Data' 
+                      : `${formatTanggalIndo(startDate, true)} — ${formatTanggalIndo(endDate, true)}`
+                    }
+                  </p>
+                </div>
+              </div>
+              
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="bg-slate-50 border border-slate-100 p-1 rounded-xl flex gap-1">
+                  {(['7days', '30days', 'thisMonth', 'thisYear', 'all', 'custom'] as const).map((type) => {
+                    const labels = {
+                      '7days': '7 Hari',
+                      '30days': '30 Hari',
+                      'thisMonth': 'Bulan Ini',
+                      'thisYear': 'Tahun Ini',
+                      'all': 'Semua',
+                      'custom': 'Kustom'
+                    };
+                    return (
+                      <button
+                        key={type}
+                        onClick={() => setFilterType(type)}
+                        className={`text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                          filterType === type 
+                            ? 'bg-navy-950 text-white shadow-sm' 
+                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        {labels[type]}
+                      </button>
+                    );
+                  })}
+                </div>
+                
+                {filterType === 'custom' && (
+                  <div className="flex items-center gap-2 animate-fade-in bg-slate-50 p-1 rounded-xl border border-slate-150">
+                    <input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="bg-transparent border-0 text-xs text-slate-700 outline-none font-mono px-2 py-1"
+                    />
+                    <span className="text-[10px] text-slate-400 font-bold uppercase">s/d</span>
+                    <input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="bg-transparent border-0 text-xs text-slate-700 outline-none font-mono px-2 py-1"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* Recharts Traffic Visualizations */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
               {/* Traffic Area Chart (Visitor Stats) */}
-              <div className="lg:col-span-8 bg-white border border-slate-100 p-5 rounded-2xl shadow-sm space-y-4">
+              <div className="lg:col-span-8 bg-white border border-slate-100 p-5 rounded-2xl shadow-sm space-y-4 w-full overflow-hidden">
                 <div>
                   <h3 className="font-extrabold text-sm tracking-widest uppercase text-slate-500 font-heading">Statistik unique visitor & Page Views</h3>
                   <p className="text-[10px] text-slate-400">Kunjungan harian terakumulasi otomatis dari tracking website.</p>
                 </div>
                 
-                <div className="h-72">
+                <div className="h-72 w-full overflow-hidden">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={stats}>
+                    <AreaChart data={processedStats}>
                       <defs>
                         <linearGradient id="viewsGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#082a1c" stopOpacity={0.4}/>
@@ -877,15 +1243,15 @@ export default function AdminPanel({
               </div>
 
               {/* Booking Actions Conversion Bar Chart */}
-              <div className="lg:col-span-4 bg-white border border-slate-100 p-5 rounded-2xl shadow-sm space-y-4">
+              <div className="lg:col-span-4 bg-white border border-slate-100 p-5 rounded-2xl shadow-sm space-y-4 w-full overflow-hidden">
                 <div>
                   <h3 className="font-extrabold text-sm tracking-widest uppercase text-slate-500 font-heading">Konversi Interaksi</h3>
                   <p className="text-[10px] text-slate-400">Klik sewa WA vs Form Kontak Masuk.</p>
                 </div>
 
-                <div className="h-72">
+                <div className="h-72 w-full overflow-hidden">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={stats}>
+                    <BarChart data={processedStats}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                       <XAxis dataKey="tanggal" stroke="#94a3b8" style={{ fontSize: 10 }} />
                       <YAxis stroke="#94a3b8" style={{ fontSize: 10 }} />
@@ -918,11 +1284,11 @@ export default function AdminPanel({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-650 font-sans font-medium">
-                    {[...stats].reverse().map((s, idx) => (
+                    {[...processedStats].reverse().map((s, idx) => (
                       <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
                         <td className="py-3 px-4 font-bold text-slate-900">{s.tanggal}</td>
                         <td className="py-3 px-4 text-center text-blue-600 font-bold">{s.views.toLocaleString('id-ID')}</td>
-                        <td className="py-3 px-4 text-center text-indigo-600 font-bold">{s.pengunjungUtama.toLocaleString('id-ID')}</td>
+                        <td className="py-3 px-4 text-center text-indigo-650 font-bold">{s.pengunjungUtama.toLocaleString('id-ID')}</td>
                         <td className="py-3 px-4 text-center text-emerald-600 font-bold">{s.bookingDirect}</td>
                         <td className="py-3 px-4 text-center text-slate-700 font-bold">{s.kontakFormSubmit}</td>
                       </tr>
@@ -959,7 +1325,7 @@ export default function AdminPanel({
                 <p className="text-xs text-slate-500">Tambahkan atau update unit armada rental bus yang beredar di sewa publik.</p>
               </div>
               <button
-                onClick={() => { setEditingBus(null); setBusImageBase64(''); setSelectedFitur([]); setCustomFiturInput(''); setShowBusModal(true); }}
+                onClick={() => { setEditingBus(null); setBusImageBase64(''); setBusGaleri([]); setSelectedFitur([]); setCustomFiturInput(''); setShowBusModal(true); }}
                 className="bg-gradient-to-r from-violet-600 to-orange-500 hover:from-violet-700 hover:to-orange-600 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-md shadow-violet-500/10 cursor-pointer outline-none"
               >
                 <Plus className="w-4 h-4" /> TAMBAH ARMADA
@@ -971,7 +1337,7 @@ export default function AdminPanel({
               {buses.map((bus) => (
                 <div key={bus.id} className="bg-white border border-slate-100 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm hover:shadow-md transition-shadow">
                   <div className="flex items-center gap-3.5">
-                    <img src={bus.foto} alt={bus.nama} className="w-16 h-12 object-cover rounded-lg border border-slate-100 flex-shrink-0" referrerPolicy="no-referrer" />
+                    <img src={bus.foto} alt={bus.nama} loading="lazy" decoding="async" className="w-16 h-12 object-cover rounded-lg border border-slate-100 flex-shrink-0" referrerPolicy="no-referrer" />
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="font-extrabold text-sm tracking-tight text-slate-800 font-heading">{bus.nama}</h4>
@@ -1000,7 +1366,7 @@ export default function AdminPanel({
                     </select>
 
                     <button 
-                      onClick={() => { setEditingBus(bus); setBusImageBase64(bus.foto.startsWith('data:') ? bus.foto : ''); setSelectedFitur([...bus.fitur]); setCustomFiturInput(''); setShowBusModal(true); }}
+                      onClick={() => { setEditingBus(bus); setBusImageBase64(bus.foto.startsWith('data:') ? bus.foto : ''); setBusGaleri(bus.galeri || []); setSelectedFitur([...bus.fitur]); setCustomFiturInput(''); setShowBusModal(true); }}
                       className="bg-white text-amber-500 border border-amber-200 text-xs px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -1033,6 +1399,7 @@ export default function AdminPanel({
                 onClick={() => { 
                   setEditingBlog(null); 
                   setBlogImageBase64(''); 
+                  setBlogGaleri([]);
                   setBlogContent('');
                   setShowBlogModal(true); 
                 }}
@@ -1069,6 +1436,7 @@ export default function AdminPanel({
                       onClick={() => { 
                         setEditingBlog(blog); 
                         setBlogImageBase64(blog.foto.startsWith('data:') ? blog.foto : '');
+                        setBlogGaleri(blog.galeri || []);
                         setBlogContent(blog.konten);
                         setShowBlogModal(true); 
                       }}
@@ -1114,7 +1482,7 @@ export default function AdminPanel({
                 <div key={banner.id} className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between group">
                   <div className="space-y-3">
                     <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-100">
-                      <img src={banner.foto} alt={banner.judul} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      <img src={banner.foto} alt={banner.judul} loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                       <div className="absolute top-2.5 left-2.5 bg-slate-900/80 backdrop-blur text-white font-extrabold text-[8px] px-2 py-0.5 rounded uppercase tracking-wider font-mono">
                         {banner.posisi}
                       </div>
@@ -1634,6 +2002,219 @@ export default function AdminPanel({
             </div>
           </div>
         )}
+
+        {/* --- MENU I: SYSTEM UTILITIES & LOGS --- */}
+        {activeSubMenu === 'system' && (
+          <div className="space-y-6 animate-fade-in text-slate-800">
+            <div className="border-b border-slate-200 pb-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h2 className="text-xl font-extrabold text-slate-800 font-heading flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-indigo-600" />
+                  <span>Sistem, Utilitas & Pemantauan</span>
+                </h2>
+                <p className="text-xs text-slate-500 font-sans">Kelola cadangan database, pantau sesi login admin yang aktif secara real-time, dan tinjau log aktivitas sistem lengkap.</p>
+              </div>
+              <button
+                type="button"
+                onClick={loadSystemData}
+                disabled={systemLoading}
+                className="px-4 py-2 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${systemLoading ? 'animate-spin' : ''}`} />
+                <span>Segarkan Data</span>
+              </button>
+            </div>
+
+            {/* Top Cards: Active Admins and Database Backup */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              
+              {/* Active Admin Sessions Card */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                    <UserCheck className="w-4 h-4 text-emerald-500" />
+                    <span>Sesi Admin Sedang Akses</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-sans mt-1">Daftar akun admin yang aktif mengakses panel kontrol ini dalam 3 menit terakhir.</p>
+                  
+                  <div className="space-y-3 mt-4 max-h-[220px] overflow-y-auto pr-1">
+                    {Array.isArray(activeAdmins) && activeAdmins.length > 0 ? (
+                      activeAdmins.map((user, idx) => (
+                        <div key={idx} className="p-3 bg-slate-50 border border-slate-100 rounded-xl flex justify-between items-center text-xs">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse"></span>
+                              <strong className="font-extrabold text-slate-800">{user.username || 'Admin'}</strong>
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">IP: {user.ip_address || '-'}</div>
+                            <div className="text-[10px] text-slate-400 font-sans line-clamp-1 max-w-[180px] sm:max-w-[280px]" title={user.user_agent}>
+                              {user.user_agent || '-'}
+                            </div>
+                          </div>
+                          <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded uppercase tracking-wider">
+                            Aktif
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-8 text-center text-slate-400 italic text-xs">
+                        Tidak ada sesi aktif terdeteksi.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Database Backup Card */}
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                    <Database className="w-4 h-4 text-indigo-500" />
+                    <span>Cadangan Database (Backup)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-sans mt-1">Gunakan utilitas ini untuk mengunduh salinan cadangan instan dari seluruh database MySQL ABBATA WISATA.</p>
+                  
+                  <div className="p-4 bg-indigo-50/50 border border-indigo-100/50 rounded-xl space-y-2 mt-4">
+                    <h4 className="text-[11px] font-extrabold text-indigo-950 uppercase tracking-wider">Detail Cadangan (.sql):</h4>
+                    <ul className="text-[11px] text-slate-600 space-y-1 font-sans list-disc list-inside">
+                      <li>Struktur tabel lengkap (CREATE TABLE)</li>
+                      <li>Seluruh data armada bus & blog pariwisata</li>
+                      <li>Pesan kontak masuk & statistik kunjungan</li>
+                      <li>Mendukung pemulihan langsung via phpMyAdmin</li>
+                    </ul>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  disabled={backupDownloading}
+                  className="w-full bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-700 hover:to-indigo-600 text-white font-extrabold text-xs uppercase tracking-wider py-3.5 rounded-xl transition-all shadow-md shadow-indigo-500/10 flex items-center justify-center gap-2 text-center cursor-pointer disabled:opacity-60"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{backupDownloading ? 'Mengunduh Backup...' : 'Unduh Backup (.sql)'}</span>
+                </button>
+              </div>
+
+            </div>
+
+            {/* Bottom Card: Activity Logs */}
+            <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 pb-4">
+                <div className="space-y-0.5">
+                  <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                    <History className="w-4 h-4 text-violet-500" />
+                    <span>Log Aktivitas Sistem</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-sans">Tinjau log audit operasi data (login, logout, tambah, ubah, hapus).</p>
+                </div>
+                
+                {/* Search Log Filter */}
+                <input
+                  type="text"
+                  placeholder="Cari admin atau aksi..."
+                  value={logFilter}
+                  onChange={(e) => setLogFilter(e.target.value)}
+                  className="text-xs w-full sm:w-64 bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 outline-none focus:border-indigo-500 focus:bg-white transition-all font-sans"
+                />
+              </div>
+
+              {/* Logs Table */}
+              <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <table className="w-full text-left text-xs font-sans text-slate-655 border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-wider border-b border-slate-100">
+                      <th className="p-3">Waktu</th>
+                      <th className="p-3">Admin</th>
+                      <th className="p-3">Aksi</th>
+                      <th className="p-3">Keterangan</th>
+                      <th className="p-3">IP Address</th>
+                      <th className="p-3">Perangkat / Browser</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-sans">
+                    {systemLoading ? (
+                      <tr>
+                        <td colSpan={6} className="p-8 text-center text-slate-400">
+                          <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-500 mb-2" />
+                          <span>Sedang memuat berkas log...</span>
+                        </td>
+                      </tr>
+                    ) : (
+                      (() => {
+                        const logsArray = Array.isArray(systemLogs) ? systemLogs : [];
+                        const filtered = logsArray.filter(log => {
+                          const filterVal = (logFilter || '').toLowerCase();
+                          const username = (log.username || '').toLowerCase();
+                          const action = (log.action || '').toLowerCase();
+                          const details = (log.details || '').toLowerCase();
+                          const ip_address = (log.ip_address || '').toLowerCase();
+                          return (
+                            username.includes(filterVal) ||
+                            action.includes(filterVal) ||
+                            details.includes(filterVal) ||
+                            ip_address.includes(filterVal)
+                          );
+                        });
+                        
+                        if (filtered.length === 0) {
+                          return (
+                            <tr>
+                              <td colSpan={6} className="p-8 text-center text-slate-400 italic">
+                                Tidak ada log aktivitas yang cocok atau ditemukan.
+                              </td>
+                            </tr>
+                          );
+                        }
+                        
+                        return filtered.map((log) => {
+                          let actionColor = 'bg-slate-550/10 text-slate-550 border-slate-200/50';
+                          const act = (log.action || '').toUpperCase();
+                          if (act === 'LOGIN') actionColor = 'bg-emerald-50 text-emerald-700 border-emerald-100';
+                          else if (act === 'LOGOUT') actionColor = 'bg-amber-50 text-amber-700 border-amber-100';
+                          else if (act === 'ADD') actionColor = 'bg-indigo-50 text-indigo-700 border-indigo-100';
+                          else if (act === 'UPDATE') actionColor = 'bg-sky-50 text-sky-700 border-sky-100';
+                          else if (act === 'DELETE') actionColor = 'bg-red-50 text-red-700 border-red-100';
+
+                          const formattedDate = log.created_at
+                            ? new Date(log.created_at).toLocaleString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit'
+                              })
+                            : '-';
+
+                          return (
+                            <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
+                              <td className="p-3 font-mono text-[10px] whitespace-nowrap text-slate-500">{formattedDate}</td>
+                              <td className="p-3 font-bold text-slate-800">{log.username || 'System'}</td>
+                              <td className="p-3">
+                                <span className={`text-[9px] font-black px-2 py-0.5 border rounded uppercase tracking-wider ${actionColor}`}>
+                                  {log.action || 'ACTIVITY'}
+                                </span>
+                              </td>
+                              <td className="p-3 text-slate-700 font-sans max-w-xs truncate" title={log.details || ''}>
+                                {log.details || ''}
+                              </td>
+                              <td className="p-3 font-mono text-[10px] text-slate-500">{log.ip_address || '-'}</td>
+                              <td className="p-3 text-[10px] text-slate-400 truncate max-w-xs" title={log.user_agent || ''}>
+                                {log.user_agent || '-'}
+                              </td>
+                            </tr>
+                          );
+                        });
+                      })()
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        )}
       </main>
 
       {/* --- ALL MODALS AT THE ROOT LEVEL TO PREVENT STACKING CONTEXT BUGS --- */}
@@ -1674,6 +2255,7 @@ export default function AdminPanel({
                     <option value="Mini Bus">Mini Bus</option>
                     <option value="Medium Bus">Medium Bus</option>
                     <option value="Big Bus">Big Bus</option>
+                    <option value="Luxury">Luxury</option>
                   </select>
                 </div>
 
@@ -1710,7 +2292,7 @@ export default function AdminPanel({
                 <div className="space-y-1.5">
                   <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi A: Pilih dari Pustaka Foto ({photos.length})</span>
                   {photos.length > 0 ? (
-                    <div className="grid grid-cols-5 gap-1.5 max-h-32 overflow-y-auto bg-white p-2 rounded-xl border border-slate-200">
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 max-h-32 overflow-y-auto bg-white p-2 rounded-xl border border-slate-200">
                       {photos.map((p) => {
                         const isSelected = busImageBase64 === p.foto || (!busImageBase64 && editingBus?.foto === p.foto);
                         return (
@@ -1736,8 +2318,7 @@ export default function AdminPanel({
                     <p className="text-[10px] text-slate-400 italic">Pustaka foto kosong. Silakan unggah di menu Pustaka Foto terlebih dahulu atau pakai opsi di bawah.</p>
                   )}
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1">
+                <div className="grid grid-cols-1 gap-3 items-center pt-1">
                   {/* Option B: Direct File Upload */}
                   <div className="space-y-1">
                     <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi B: Upload Foto Baru</span>
@@ -1751,23 +2332,6 @@ export default function AdminPanel({
                         className="hidden" 
                       />
                     </label>
-                  </div>
-
-                  {/* Option C: Tulis Link URL */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi C: Tulis Link URL</span>
-                    <input 
-                      name="foto" 
-                      type="url"
-                      defaultValue={editingBus?.foto && !editingBus.foto.startsWith('data:') ? editingBus.foto : ''}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          setBusImageBase64(e.target.value);
-                        }
-                      }}
-                      placeholder="https://images.unsplash.com/..." 
-                      className="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-3 py-2 outline-none focus:border-violet-500 font-mono text-[10px]" 
-                    />
                   </div>
                 </div>
 
@@ -1784,7 +2348,7 @@ export default function AdminPanel({
                         <Check className="w-3 h-3" /> Foto Terpilih
                       </span>
                       <p className="text-[9px] text-slate-400 truncate max-w-[200px]">
-                        {busImageBase64 ? (busImageBase64.startsWith('data:') ? 'Unggahan Lokal (Base64) / Pustaka' : 'URL Eksternal') : 'Foto Bawaan'}
+                        {busImageBase64 ? 'Unggahan Lokal (Base64) / Pustaka' : 'Foto Bawaan'}
                       </p>
                     </div>
                     <button
@@ -1794,6 +2358,89 @@ export default function AdminPanel({
                     >
                       Reset
                     </button>
+                  </div>
+                )}
+              </div>
+
+              {/* GALERI FOTO TAMBAHAN (CAROUSEL) */}
+              <div className="space-y-3 border border-dashed border-slate-200 p-4 rounded-2xl bg-slate-50">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-700 font-extrabold block">Foto Galeri Tambahan (Carousel)</span>
+                  <span className="text-[10px] text-slate-400 font-mono">Bisa upload banyak foto</span>
+                </div>
+
+                {/* Pilih dari Pustaka Foto */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Pilih & Tambahkan dari Pustaka Foto ({photos.length})</span>
+                  {photos.length > 0 ? (
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 max-h-32 overflow-y-auto bg-white p-2 rounded-xl border border-slate-200">
+                      {photos.map((p) => {
+                        const isInGallery = busGaleri.includes(p.foto);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              if (isInGallery) {
+                                setBusGaleri(prev => prev.filter(x => x !== p.foto));
+                              } else {
+                                setBusGaleri(prev => [...prev, p.foto]);
+                              }
+                            }}
+                            className={`relative rounded-lg overflow-hidden border-2 aspect-square cursor-pointer transition-all ${
+                              isInGallery ? 'border-violet-600 ring-2 ring-violet-500/10 scale-95' : 'border-transparent opacity-60 hover:opacity-100'
+                            }`}
+                          >
+                            <img src={p.foto} alt="Pustaka" className="w-full h-full object-cover" />
+                            {isInGallery && (
+                              <div className="absolute inset-0 bg-violet-600/20 flex items-center justify-center">
+                                <Check className="w-4 h-4 text-violet-600 bg-white rounded-full p-0.5" />
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 italic">Pustaka foto kosong.</p>
+                  )}
+                </div>
+
+                {/* Upload Foto Galeri Baru */}
+                <div className="space-y-1">
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Atau Upload Foto Baru</span>
+                  <label className="bg-white border border-slate-200 hover:border-violet-400 hover:bg-violet-50/20 text-slate-700 font-bold px-3 py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm text-xs">
+                    <Upload className="w-3.5 h-3.5 text-violet-600" />
+                    <span>Upload Multi Foto</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      multiple
+                      onChange={(e) => handleGaleriUpload(e, 'bus')}
+                      className="hidden" 
+                    />
+                  </label>
+                </div>
+
+                {/* Preview Grid dari Galeri Aktif */}
+                {busGaleri.length > 0 && (
+                  <div className="mt-2 space-y-1.5">
+                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Galeri Saat Ini ({busGaleri.length} Foto)</span>
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 bg-white p-3 rounded-xl border border-slate-200">
+                      {busGaleri.map((fotoUrl, idx) => (
+                        <div key={idx} className="relative rounded-lg overflow-hidden aspect-square border border-slate-100 group">
+                          <img src={fotoUrl} alt={`Galeri ${idx + 1}`} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setBusGaleri(prev => prev.filter((_, i) => i !== idx))}
+                            className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-650 shadow transition-colors cursor-pointer"
+                            title="Hapus foto dari galeri"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1933,14 +2580,13 @@ export default function AdminPanel({
                 </div>
               </div>
 
-              {/* PHOTO INPUT WITH LOCAL DIRECT FILE UPLOAD AND FALLBACK URL */}
+              {/* PHOTO INPUT WITH LOCAL DIRECT FILE UPLOAD */}
               <div className="space-y-2 border border-dashed border-slate-200 p-4 rounded-2xl bg-slate-50">
                 <span className="text-slate-700 font-extrabold block">Cover Image Banner</span>
                 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                  {/* Option A: Direct File Upload */}
+                <div className="grid grid-cols-1 gap-3 items-center">
+                  {/* Direct File Upload */}
                   <div className="space-y-1">
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi A: Upload File Lokal</span>
                     <label className="bg-white border border-slate-200 hover:border-violet-400 hover:bg-violet-50/20 text-slate-700 font-bold px-3 py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm text-xs">
                       <Upload className="w-3.5 h-3.5 text-violet-600" />
                       <span>Pilih Foto</span>
@@ -1951,18 +2597,6 @@ export default function AdminPanel({
                         className="hidden" 
                       />
                     </label>
-                  </div>
-
-                  {/* Option B: URL Fallback */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi B: Tulis Link URL</span>
-                    <input 
-                      name="foto" 
-                      type="url"
-                      defaultValue={editingBlog?.foto && !editingBlog.foto.startsWith('data:') ? editingBlog.foto : ''}
-                      placeholder="https://images.unsplash.com/..." 
-                      className="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-3 py-2 outline-none focus:border-violet-500 font-mono text-[10px]" 
-                    />
                   </div>
                 </div>
 
@@ -1979,8 +2613,54 @@ export default function AdminPanel({
                         <Check className="w-3 h-3" /> Foto Terpilih
                       </span>
                       <p className="text-[9px] text-slate-400 truncate max-w-[200px]">
-                        {blogImageBase64 ? 'Local Upload (Base64)' : 'Eksternal URL'}
+                        {blogImageBase64 ? 'Local Upload (Base64)' : 'Foto Bawaan'}
                       </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* GALERI FOTO TAMBAHAN (CAROUSEL) */}
+              <div className="space-y-3 border border-dashed border-slate-200 p-4 rounded-2xl bg-slate-50">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-700 font-extrabold block">Foto Galeri Tambahan (Carousel)</span>
+                  <span className="text-[10px] text-slate-400 font-mono">Bisa upload banyak foto</span>
+                </div>
+
+                {/* Upload Foto Galeri Baru */}
+                <div className="space-y-1">
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Upload Foto Baru</span>
+                  <label className="bg-white border border-slate-200 hover:border-violet-400 hover:bg-violet-50/20 text-slate-700 font-bold px-3 py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm text-xs">
+                    <Upload className="w-3.5 h-3.5 text-violet-600" />
+                    <span>Upload Multi Foto</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      multiple
+                      onChange={(e) => handleGaleriUpload(e, 'blog')}
+                      className="hidden" 
+                    />
+                  </label>
+                </div>
+
+                {/* Preview Grid dari Galeri Aktif */}
+                {blogGaleri.length > 0 && (
+                  <div className="mt-2 space-y-1.5">
+                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Galeri Saat Ini ({blogGaleri.length} Foto)</span>
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 bg-white p-3 rounded-xl border border-slate-200">
+                      {blogGaleri.map((fotoUrl, idx) => (
+                        <div key={idx} className="relative rounded-lg overflow-hidden aspect-square border border-slate-100 group">
+                          <img src={fotoUrl} alt={`Galeri ${idx + 1}`} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setBlogGaleri(prev => prev.filter((_, i) => i !== idx))}
+                            className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 hover:bg-red-650 shadow transition-colors cursor-pointer"
+                            title="Hapus foto dari galeri"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -2155,14 +2835,13 @@ export default function AdminPanel({
                 </div>
               </div>
 
-              {/* PHOTO INPUT WITH LOCAL DIRECT FILE UPLOAD AND FALLBACK URL */}
+              {/* PHOTO INPUT WITH LOCAL DIRECT FILE UPLOAD */}
               <div className="space-y-2 border border-dashed border-slate-200 p-4 rounded-2xl bg-slate-50">
                 <span className="text-slate-700 font-extrabold block">Foto Baliho Promo</span>
                 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                  {/* Option A: Direct File Upload */}
+                <div className="grid grid-cols-1 gap-3 items-center">
+                  {/* Direct File Upload */}
                   <div className="space-y-1">
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi A: Upload File Lokal</span>
                     <label className="bg-white border border-slate-200 hover:border-violet-400 hover:bg-violet-50/20 text-slate-700 font-bold px-3 py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-sm text-xs">
                       <Upload className="w-3.5 h-3.5 text-violet-600" />
                       <span>Pilih Foto</span>
@@ -2173,18 +2852,6 @@ export default function AdminPanel({
                         className="hidden" 
                       />
                     </label>
-                  </div>
-
-                  {/* Option B: URL Fallback */}
-                  <div className="space-y-1">
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Opsi B: Tulis Link URL</span>
-                    <input 
-                      name="foto" 
-                      type="url"
-                      defaultValue={editingBanner?.foto && !editingBanner.foto.startsWith('data:') ? editingBanner.foto : ''}
-                      placeholder="https://images.unsplash.com/..." 
-                      className="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-3 py-2 outline-none focus:border-violet-500 font-mono text-[10px]" 
-                    />
                   </div>
                 </div>
 
@@ -2201,7 +2868,7 @@ export default function AdminPanel({
                         <Check className="w-3 h-3" /> Foto Terpilih
                       </span>
                       <p className="text-[9px] text-slate-400 truncate max-w-[200px]">
-                        {bannerImageBase64 ? 'Local Upload (Base64)' : 'Eksternal URL'}
+                        {bannerImageBase64 ? 'Local Upload (Base64)' : 'Foto Bawaan'}
                       </p>
                     </div>
                   </div>

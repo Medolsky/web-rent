@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, ShieldAlert, Loader2 } from 'lucide-react';
-import abbataLogo from '../../assets/image/profile/logo-abbata.png';
+import { apiSystem, ApiError } from '../api';
+const abbataLogo = '/image/profile/logo-abbata.png';
 
 interface AdminLoginProps {
-  onLoginSuccess: () => void;
+  onLoginSuccess: (username: string, sessionId: string) => void;
 }
 
 export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
@@ -13,12 +14,20 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isShaking, setIsShaking] = useState(false);
+  const shakeTimerRef = useRef<number | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    
-    // Normalization
+
     const checkEmail = email.trim().toLowerCase();
     const checkPassword = password;
 
@@ -30,22 +39,27 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
 
     setIsLoading(true);
 
-    // Simulate database lookup/loading for a very realistic experience
-    setTimeout(() => {
-      if (checkEmail === 'info.abditransindo@gmail.com' && checkPassword === 'admin123') {
-        setIsLoading(false);
-        onLoginSuccess();
+    try {
+      const res = await apiSystem.login(checkEmail, checkPassword);
+      setIsLoading(false);
+      onLoginSuccess(res.username || checkEmail, res.session_id);
+    } catch (err: any) {
+      setIsLoading(false);
+      if (err instanceof ApiError && (err.status === 401 || err.status === 422 || err.status === 429)) {
+        setErrorMsg(err.message);
       } else {
-        setIsLoading(false);
-        setErrorMsg('E-mail atau kata sandi salah. Gunakan kredensial demo di bawah.');
-        triggerShake();
+        setErrorMsg('Tidak dapat terhubung ke server autentikasi. Pastikan koneksi dan server API aktif.');
       }
-    }, 1200);
+      triggerShake();
+    }
   };
 
   const triggerShake = () => {
     setIsShaking(true);
-    setTimeout(() => {
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+    }
+    shakeTimerRef.current = window.setTimeout(() => {
       setIsShaking(false);
     }, 400);
   };
@@ -58,7 +72,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
     <div className="relative min-h-screen bg-navy-950 flex flex-col justify-center items-center px-4 py-12 select-none overflow-hidden font-sans">
       {/* 1. MESH GRID & GLOW EFFECT */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff03_1px,transparent_1px),linear-gradient(to_bottom,#ffffff03_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none z-0"></div>
-      
+
       {/* Glowing gold and dark yellow blobs */}
       <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-brand-500/10 rounded-full blur-[140px] pointer-events-none z-0 animate-pulse" style={{ animationDuration: '8s' }}></div>
       <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-brand-500/10 rounded-full blur-[140px] pointer-events-none z-0 animate-pulse" style={{ animationDuration: '10s' }}></div>
@@ -98,14 +112,13 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
       `}</style>
 
       {/* 2. GLASSMORPHISM LOGIN CARD */}
-      <div 
-        className={`w-full max-w-md bg-navy-900/70 backdrop-blur-2xl border border-navy-800 shadow-[0_20px_50px_rgba(0,0,0,0.5)] rounded-3xl p-8 relative z-10 transition-all duration-300 ${
-          isShaking ? 'animate-shake border-red-500/50 shadow-red-500/10' : 'hover:border-brand-500/30'
-        }`}
+      <div
+        className={`w-full max-w-md bg-navy-900/70 backdrop-blur-2xl border border-navy-800 shadow-[0_20px_50px_rgba(0,0,0,0.5)] rounded-3xl p-6 sm:p-8 relative z-10 transition-all duration-300 ${isShaking ? 'animate-shake border-red-500/50 shadow-red-500/10' : 'hover:border-brand-500/30'
+          }`}
       >
         {/* Brand Logo Header */}
         <div className="flex flex-col items-center mb-8">
-          <div 
+          <div
             onClick={handleGoHome}
             className="cursor-pointer bg-navy-950 p-2.5 rounded-2xl flex items-center justify-center shadow-lg border border-navy-800 mb-4 hover:scale-105 active:scale-95 transition-transform"
           >
@@ -134,7 +147,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1.5">
             <label className="text-[10px] font-extrabold text-slate-400 tracking-wider block uppercase">
-              Alamat E-mail
+              E-mail Admin
             </label>
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-brand-500/60">
@@ -142,8 +155,9 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
               </span>
               <input
                 type="email"
+                autoComplete="username"
                 disabled={isLoading}
-                placeholder="info.abditransindo@gmail.com"
+                placeholder="Masukkan e-mail admin..."
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full text-xs sm:text-sm bg-navy-950/80 border border-navy-800 text-white placeholder-slate-650 rounded-2xl pl-10 pr-4 py-3.5 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/20 transition-all font-sans"
@@ -161,6 +175,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
               </span>
               <input
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 disabled={isLoading}
                 placeholder="Masukkan kata sandi..."
                 value={password}
@@ -177,18 +192,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
             </div>
           </div>
 
-          {/* Demo Credentials Box */}
-          <div className="bg-navy-900 border border-navy-800/80 p-4 rounded-2xl text-[11px] font-sans text-slate-400 space-y-1.5 shadow-inner">
-            <div className="font-extrabold text-brand-500 uppercase tracking-widest text-[9px]">🔑 Kredensial Akses Demo:</div>
-            <div className="flex justify-between border-b border-navy-800/50 pb-1.5">
-              <span>E-mail:</span>
-              <strong className="text-white font-mono">info.abditransindo@gmail.com</strong>
-            </div>
-            <div className="flex justify-between pt-0.5">
-              <span>Kata Sandi:</span>
-              <strong className="text-white font-mono">admin123</strong>
-            </div>
-          </div>
+
 
           {/* Submit Action */}
           <button

@@ -1,41 +1,50 @@
 <?php
 /**
  * API Background Hero Landing Page
- * Menangani pengambilan, penambahan, pengubahan status aktif, dan penghapusan background hero
  */
 require_once __DIR__ . '/config.php';
 
 $db     = getDB();
-$method = $_SERVER['REQUEST_METHOD'];
-$id     = $_GET['id'] ?? null;
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$id     = isset($_GET['id']) ? sanitizeText($_GET['id'], 50) : null;
+$all    = ($_GET['all'] ?? '0') === '1';
 
 switch ($method) {
 
     case 'GET':
-        $backgrounds = fetchAll($db, "SELECT * FROM hero_backgrounds ORDER BY created_at DESC");
-        // Cast is_active to int/bool in JSON response
+        if ($all) {
+            requireAdminAuth($db);
+            $backgrounds = fetchAll($db, "SELECT * FROM hero_backgrounds ORDER BY created_at DESC");
+        } else {
+            $backgrounds = fetchAll($db, "SELECT * FROM hero_backgrounds WHERE is_active = 1 ORDER BY created_at DESC");
+        }
         foreach ($backgrounds as &$bg) {
             $bg['is_active'] = (int)$bg['is_active'];
         }
+        unset($bg);
         sendJSON($backgrounds);
         break;
 
     case 'POST':
-        $d = getBody();
-        if (empty($d['foto'])) {
-            sendJSON(['error' => 'Foto wajib diisi'], 422);
+        requireAdminAuth($db);
+        $d    = getBody();
+        $foto = trim((string)($d['foto'] ?? ''));
+        if ($foto === '' || !isValidMediaUrl($foto)) {
+            sendJSON(['error' => 'URL foto tidak valid'], 422);
         }
-        $newId = 'bg-' . time() . '-' . rand(100, 999);
+        $newId    = generateSecureId('bg');
         $isActive = isset($d['isActive']) ? ($d['isActive'] ? 1 : 0) : 1;
-        execute($db,
+        execute(
+            $db,
             "INSERT INTO hero_backgrounds (id, foto, is_active) VALUES (?, ?, ?)",
-            [$newId, $d['foto'], $isActive],
+            [$newId, $foto, $isActive],
             'ssi'
         );
-        sendJSON(['success' => true, 'id' => $newId, 'foto' => $d['foto'], 'is_active' => $isActive], 201);
+        sendJSON(['success' => true, 'id' => $newId, 'foto' => $foto, 'is_active' => $isActive], 201);
         break;
 
     case 'PUT':
+        requireAdminAuth($db);
         if (!$id) {
             sendJSON(['error' => 'ID diperlukan'], 400);
         }
@@ -43,10 +52,14 @@ switch ($method) {
         if (!empty($d['toggleActive'])) {
             execute($db, "UPDATE hero_backgrounds SET is_active = IF(is_active = 1, 0, 1) WHERE id = ?", [$id], 's');
             sendJSON(['success' => true]);
-            break; // FIXED: prevent fallthrough
+            break;
         }
-        if (!empty($d['foto'])) {
-            execute($db, "UPDATE hero_backgrounds SET foto = ? WHERE id = ?", [$d['foto'], $id], 'ss');
+        $foto = trim((string)($d['foto'] ?? ''));
+        if ($foto !== '') {
+            if (!isValidMediaUrl($foto)) {
+                sendJSON(['error' => 'URL foto tidak valid'], 422);
+            }
+            execute($db, "UPDATE hero_backgrounds SET foto = ? WHERE id = ?", [$foto, $id], 'ss');
             sendJSON(['success' => true]);
             break;
         }
@@ -54,6 +67,7 @@ switch ($method) {
         break;
 
     case 'DELETE':
+        requireAdminAuth($db);
         if (!$id) {
             sendJSON(['error' => 'ID diperlukan'], 400);
         }

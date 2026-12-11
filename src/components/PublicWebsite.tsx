@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Phone,
   ShieldCheck,
@@ -23,6 +23,7 @@ import {
   ArrowUpRight,
   ArrowUp,
   ArrowLeft,
+  Share2,
   FileText,
   Search,
   Filter,
@@ -46,32 +47,53 @@ import {
 } from 'lucide-react';
 import { BusArmada, BlogPost, AdBanner, ContactMessage, HeroBackground } from '../types';
 
-import abbataLogo from '../../assets/image/profile/logo-abbata-baru.png';
+const abbataLogo = '/image/profile/logo-abbata-baru.png';
 
-// Import local partner logos uploaded by user
-import pssiLogo from '../../assets/image/partner/pssi.png';
-import satriaMudaLogo from '../../assets/image/partner/satria-muda.png';
-import vopakLogo from '../../assets/image/partner/vopak.png';
-import victoryBaliLogo from '../../assets/image/partner/victory-bali.jpeg';
-import fajarPaperLogo from '../../assets/image/partner/fajar-paper.png';
-import lintangTimurLogo from '../../assets/image/partner/lintang-timur.png';
-import mastoeLogo from '../../assets/image/partner/mastoe-vip-jogja.png';
+// Local partner logos served statically under public/image/
+const pssiLogo = '/image/partner/pssi.png';
+const satriaMudaLogo = '/image/partner/satria-muda.png';
+const vopakLogo = '/image/partner/vopak.png';
+const victoryBaliLogo = '/image/partner/victory-bali.jpeg';
+const fajarPaperLogo = '/image/partner/fajar-paper.png';
+const lintangTimurLogo = '/image/partner/lintang-timur.png';
+const mastoeLogo = '/image/partner/mastoe-vip-jogja.png';
 
-// Import local destination photos uploaded by user
-import baliImg from '../../assets/image/destinasi/bali.jpg';
-import borobudurImg from '../../assets/image/destinasi/borobudur.jpg';
-import gunungImg from '../../assets/image/destinasi/gunung.jpg';
-import prambananImg from '../../assets/image/destinasi/prambanan.jpg';
-import rajaAmpatImg from '../../assets/image/destinasi/raja-ampat.jpg';
+// Local destination photos served statically under public/image/
+const baliImg = '/image/destinasi/bali.jpg';
+const borobudurImg = '/image/destinasi/borobudur.jpg';
+const gunungImg = '/image/destinasi/gunung.jpg';
+const prambananImg = '/image/destinasi/prambanan.jpg';
+const rajaAmpatImg = '/image/destinasi/raja-ampat.jpg';
 
-// Import local bus fleet photos uploaded by user
-import bus31Seat from '../../assets/image/armada/bus-31-seat.png';
-import bus35Seat from '../../assets/image/armada/bus-35-seat.png';
-import bus50Seat from '../../assets/image/armada/bus-50-seat.jpg';
-import bus59Seat from '../../assets/image/armada/bus-59-seat.png';
-import elfLong from '../../assets/image/armada/elf-long.png';
-import hiaceLuxury from '../../assets/image/armada/hiace-luxury.png';
-import hiaceStandart from '../../assets/image/armada/hiace-standart.png';
+// Local bus fleet photos served statically under public/image/
+const bus31Seat = '/image/armada/bus-31-seat.png';
+const bus35Seat = '/image/armada/bus-35-seat.png';
+const bus50Seat = '/image/armada/bus-50-seat.jpg';
+const bus59Seat = '/image/armada/bus-59-seat.png';
+const elfLong = '/image/armada/elf-long.png';
+const hiaceLuxury = '/image/armada/hiace-luxury.png';
+const hiaceStandart = '/image/armada/hiace-standart.png';
+
+function sanitizeMediaUrl(url?: string, fallback: string = ''): string {
+  if (!url || typeof url !== 'string') return fallback;
+  const trimmed = url.trim();
+  if (!trimmed || /[\x00-\x1F\x7F]/.test(trimmed)) return fallback;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('..')) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return trimmed;
+    } catch {
+      return fallback;
+    }
+  }
+  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
 
 // Premium Gold Ribbon "A" Logo component matching the corporate visual branding
 const GoldenALogo: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => {
@@ -155,6 +177,7 @@ interface PublicWebsiteProps {
   onAddMessage: (msg: ContactMessage) => void;
   onIncrementBannerClick: (bannerId: string) => void;
   onIncrementAnalytics: (type: 'views' | 'bookingDirect' | 'kontakFormSubmit') => void;
+  onIncrementBlogViews?: (blogId: string) => void;
 }
 
 const partnerBrands = [
@@ -165,6 +188,8 @@ const partnerBrands = [
         <img
           src={pssiLogo}
           alt="PSSI"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">PSSI</span>
@@ -178,6 +203,8 @@ const partnerBrands = [
         <img
           src={satriaMudaLogo}
           alt="Satria Muda"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">SATRIA MUDA</span>
@@ -191,6 +218,8 @@ const partnerBrands = [
         <img
           src={vopakLogo}
           alt="Vopak Jakarta"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">VOPAK JAKARTA</span>
@@ -204,6 +233,8 @@ const partnerBrands = [
         <img
           src={victoryBaliLogo}
           alt="Victory Bali"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">VICTORY BALI</span>
@@ -217,6 +248,8 @@ const partnerBrands = [
         <img
           src={fajarPaperLogo}
           alt="Fajar Paper"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">FAJAR PAPER</span>
@@ -230,6 +263,8 @@ const partnerBrands = [
         <img
           src={lintangTimurLogo}
           alt="Lintang Timur"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">LINTANG TIMUR</span>
@@ -243,6 +278,8 @@ const partnerBrands = [
         <img
           src={mastoeLogo}
           alt="Mastoe VIP Jogja"
+          loading="lazy"
+          decoding="async"
           className="w-24 h-24 object-contain hover:scale-105 transition-transform"
         />
         <span className="font-black tracking-[0.08em] text-sm sm:text-base font-sans leading-none text-navy-950">MASTOE VIP JOGJA</span>
@@ -251,6 +288,318 @@ const partnerBrands = [
   }
 ];
 
+interface ImageCarouselProps {
+  images: string[];
+  aspectRatioClass?: string;
+  objectFitClass?: 'object-cover' | 'object-contain';
+}
+
+const ImageCarousel: React.FC<ImageCarouselProps> = ({
+  images,
+  aspectRatioClass = 'aspect-[16/10]',
+  objectFitClass = 'object-cover'
+}) => {
+  const safeImages = useMemo(
+    () => (images || []).map(img => sanitizeMediaUrl(img)).filter(Boolean),
+    [images]
+  );
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [touchStart, setTouchStart] = useState<number | null>(null);
+  const [touchEnd, setTouchEnd] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCurrentIndex(0);
+  }, [safeImages.length, safeImages[0]]);
+
+  const minSwipeDistance = 50;
+
+  if (!safeImages || safeImages.length === 0) return null;
+  if (safeImages.length === 1) {
+    return (
+      <div className={`relative ${aspectRatioClass} w-full overflow-hidden bg-slate-900`}>
+        <img
+          src={safeImages[0]}
+          alt="Cover Image"
+          className={`w-full h-full ${objectFitClass} transition-transform duration-500 group-hover:scale-105`}
+          referrerPolicy="no-referrer"
+        />
+      </div>
+    );
+  }
+
+  const handlePrev = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex((prev) => (prev === 0 ? safeImages.length - 1 : prev - 1));
+  };
+
+  const handleNext = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex((prev) => (prev === safeImages.length - 1 ? 0 : prev + 1));
+  };
+
+  const handleDotClick = (index: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex(index);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchEnd(null);
+    setTouchStart(e.targetTouches[0].clientX);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    setTouchEnd(e.targetTouches[0].clientX);
+  };
+
+  const handleTouchEnd = () => {
+    if (touchStart === null || touchEnd === null) return;
+    const distance = touchStart - touchEnd;
+    const isLeftSwipe = distance > minSwipeDistance;
+    const isRightSwipe = distance < -minSwipeDistance;
+
+    if (isLeftSwipe) {
+      setCurrentIndex((prev) => (prev === safeImages.length - 1 ? 0 : prev + 1));
+    } else if (isRightSwipe) {
+      setCurrentIndex((prev) => (prev === 0 ? safeImages.length - 1 : prev - 1));
+    }
+    setTouchStart(null);
+    setTouchEnd(null);
+  };
+
+  return (
+    <div
+      className={`relative ${aspectRatioClass} w-full overflow-hidden group/carousel bg-slate-900`}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      {/* Sliding Track */}
+      <div
+        className="flex h-full w-full transition-transform duration-500 ease-out"
+        style={{
+          transform: `translate3d(-${currentIndex * 100}%, 0, 0)`,
+          willChange: 'transform',
+        }}
+      >
+        {safeImages.map((img, idx) => (
+          <div key={idx} className="h-full w-full flex-shrink-0 relative">
+            <img
+              src={img}
+              alt={`Slide ${idx + 1}`}
+              loading="lazy"
+              decoding="async"
+              className={`w-full h-full ${objectFitClass}`}
+              referrerPolicy="no-referrer"
+            />
+          </div>
+        ))}
+      </div>
+
+      {/* Navigation Arrows */}
+      <button
+        onClick={handlePrev}
+        className="absolute left-2.5 top-1/2 -translate-y-1/2 bg-navy-950/40 hover:bg-navy-950/70 text-white p-1.5 rounded-full backdrop-blur-xs transition-all opacity-100 sm:opacity-0 sm:group-hover/carousel:opacity-100 z-10 border border-white/10"
+        aria-label="Sebelumnya"
+      >
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+      <button
+        onClick={handleNext}
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 bg-navy-950/40 hover:bg-navy-950/70 text-white p-1.5 rounded-full backdrop-blur-xs transition-all opacity-100 sm:opacity-0 sm:group-hover/carousel:opacity-100 z-10 border border-white/10"
+        aria-label="Selanjutnya"
+      >
+        <ChevronRight className="w-4 h-4" />
+      </button>
+
+      {/* Indicators/Dots */}
+      <div className="absolute bottom-2.5 inset-x-0 flex justify-center gap-1.5 z-10">
+        {safeImages.map((_, idx) => (
+          <button
+            key={idx}
+            onClick={(e) => handleDotClick(idx, e)}
+            className={`h-1.5 rounded-full transition-all duration-300 ${currentIndex === idx ? 'w-4 bg-brand-400' : 'w-1.5 bg-white/50 hover:bg-white/80'
+              }`}
+            aria-label={`Ke slide ${idx + 1}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+interface BlogMarkdownProps {
+  content: string;
+}
+
+const BlogMarkdown: React.FC<BlogMarkdownProps> = ({ content }) => {
+  const renderMarkdown = (text: string): React.ReactNode => {
+    if (!text) return null;
+
+    const normalizedText = text.replace(/\r\n/g, '\n');
+    const blocks = normalizedText.split(/\n\n+/);
+
+    return blocks.map((block, blockIdx) => {
+      let contentBlock = block.trim();
+      if (!contentBlock) return null;
+
+      // Check for Headings
+      if (contentBlock.startsWith('#')) {
+        const match = contentBlock.match(/^(#{1,6})\s+(.*)$/);
+        if (match) {
+          const level = match[1].length;
+          const headingText = match[2];
+          const parsedInline = parseInlineMarkdown(headingText);
+
+          switch (level) {
+            case 1:
+              return <h1 key={blockIdx} className="text-xl sm:text-2xl font-black text-navy-950 mt-5 mb-2.5 leading-tight">{parsedInline}</h1>;
+            case 2:
+              return <h2 key={blockIdx} className="text-lg sm:text-xl font-black text-navy-950 mt-4 mb-2 leading-tight">{parsedInline}</h2>;
+            case 3:
+              return <h3 key={blockIdx} className="text-base sm:text-lg font-bold text-navy-950 mt-3.5 mb-1.5 leading-tight">{parsedInline}</h3>;
+            default:
+              return <h4 key={blockIdx} className="text-sm sm:text-base font-bold text-navy-950 mt-3 mb-1 leading-tight">{parsedInline}</h4>;
+          }
+        }
+      }
+
+      // Check for Blockquote
+      if (contentBlock.startsWith('>')) {
+        const quoteText = contentBlock.replace(/^>\s*/, '').replace(/\n>\s*/g, '\n');
+        return (
+          <blockquote key={blockIdx} className="border-l-4 border-brand-500 pl-4 py-2 my-4 bg-slate-50 italic text-slate-650 rounded-r-xl font-medium leading-relaxed">
+            {renderMarkdown(quoteText)}
+          </blockquote>
+        );
+      }
+
+      // Check for Bullet list
+      if (contentBlock.startsWith('- ') || contentBlock.startsWith('* ')) {
+        const items = contentBlock.split(/\n[-*]\s+/);
+        items[0] = items[0].replace(/^[-*]\s+/, '');
+        return (
+          <ul key={blockIdx} className="list-disc pl-5 my-3 space-y-1.5 text-slate-655 font-sans leading-relaxed">
+            {items.map((item, itemIdx) => (
+              <li key={itemIdx}>{parseInlineMarkdown(item)}</li>
+            ))}
+          </ul>
+        );
+      }
+
+      // Check for Numbered list
+      if (/^\d+\.\s+/.test(contentBlock)) {
+        const items = contentBlock.split(/\n\d+\.\s+/);
+        items[0] = items[0].replace(/^\d+\.\s+/, '');
+        return (
+          <ol key={blockIdx} className="list-decimal pl-5 my-3 space-y-1.5 text-slate-655 font-sans leading-relaxed">
+            {items.map((item, itemIdx) => (
+              <li key={itemIdx}>{parseInlineMarkdown(item)}</li>
+            ))}
+          </ol>
+        );
+      }
+
+      // Plain paragraph
+      const lines = contentBlock.split('\n');
+      return (
+        <p key={blockIdx} className="leading-relaxed text-slate-655 font-sans">
+          {lines.map((line, lineIdx) => (
+            <React.Fragment key={lineIdx}>
+              {parseInlineMarkdown(line)}
+              {lineIdx < lines.length - 1 && <br />}
+            </React.Fragment>
+          ))}
+        </p>
+      );
+    });
+  };
+
+  const parseInlineMarkdown = (text: string): React.ReactNode => {
+    let parts: { text: string; bold: boolean; italic: boolean }[] = [{ text, bold: false, italic: false }];
+
+    // 1. Process Bold
+    let nextParts: typeof parts = [];
+    for (const part of parts) {
+      if (part.bold || part.italic) {
+        nextParts.push(part);
+        continue;
+      }
+
+      const boldRegex = /(\*\*|__)(.+?)\1/g;
+      let lastIndex = 0;
+      let match;
+      let hasMatch = false;
+
+      while ((match = boldRegex.exec(part.text)) !== null) {
+        hasMatch = true;
+        const beforeText = part.text.slice(lastIndex, match.index);
+        if (beforeText) {
+          nextParts.push({ text: beforeText, bold: false, italic: false });
+        }
+        nextParts.push({ text: match[2], bold: true, italic: false });
+        lastIndex = boldRegex.lastIndex;
+      }
+
+      if (hasMatch) {
+        const afterText = part.text.slice(lastIndex);
+        if (afterText) {
+          nextParts.push({ text: afterText, bold: false, italic: false });
+        }
+      } else {
+        nextParts.push(part);
+      }
+    }
+    parts = nextParts;
+
+    // 2. Process Italic
+    nextParts = [];
+    for (const part of parts) {
+      if (part.italic) {
+        nextParts.push(part);
+        continue;
+      }
+
+      const italicRegex = /(\*|_)(.+?)\1/g;
+      let lastIndex = 0;
+      let match;
+      let hasMatch = false;
+
+      while ((match = italicRegex.exec(part.text)) !== null) {
+        hasMatch = true;
+        const beforeText = part.text.slice(lastIndex, match.index);
+        if (beforeText) {
+          nextParts.push({ text: beforeText, bold: part.bold, italic: false });
+        }
+        nextParts.push({ text: match[2], bold: part.bold, italic: true });
+        lastIndex = italicRegex.lastIndex;
+      }
+
+      if (hasMatch) {
+        const afterText = part.text.slice(lastIndex);
+        if (afterText) {
+          nextParts.push({ text: afterText, bold: part.bold, italic: false });
+        }
+      } else {
+        nextParts.push(part);
+      }
+    }
+    parts = nextParts;
+
+    return parts.map((part, idx) => {
+      let node: React.ReactNode = part.text;
+      if (part.bold) {
+        node = <strong key={idx} className="font-extrabold text-navy-950">{node}</strong>;
+      }
+      if (part.italic) {
+        node = <em key={idx} className="italic text-slate-800">{node}</em>;
+      }
+      return <React.Fragment key={idx}>{node}</React.Fragment>;
+    });
+  };
+
+  return <div className="space-y-4">{renderMarkdown(content)}</div>;
+};
+
 export default function PublicWebsite({
   buses,
   blogs,
@@ -258,17 +607,41 @@ export default function PublicWebsite({
   heroBackgrounds = [],
   onAddMessage,
   onIncrementBannerClick,
-  onIncrementAnalytics
+  onIncrementAnalytics,
+  onIncrementBlogViews
 }: PublicWebsiteProps) {
-  const [currentSubPage, setCurrentSubPage] = useState<'home' | 'kategori' | 'tentang' | 'blog' | 'kontak' | 'mitra'>('home');
+  const [currentSubPage, setCurrentSubPage] = useState<'home' | 'kategori' | 'tentang' | 'blog' | 'kontak' | 'mitra'>(() => {
+    const hash = window.location.hash;
+    if (hash === '#/kategori') return 'kategori';
+    if (hash === '#/tentang') return 'tentang';
+    if (hash === '#/blog' || hash.startsWith('#/blog/')) return 'blog';
+    if (hash === '#/kontak') return 'kontak';
+    if (hash === '#/mitra') return 'mitra';
+    if (hash.startsWith('#/bus/')) return 'kategori';
+    return 'home';
+  });
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Blog Detail state
-  const [activeBlogDetail, setActiveBlogDetail] = useState<BlogPost | null>(null);
+  const [activeBlogDetail, setActiveBlogDetail] = useState<BlogPost | null>(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#/blog/')) {
+      const id = hash.replace('#/blog/', '');
+      return blogs.find(b => b.id === id) || null;
+    }
+    return null;
+  });
 
   // Fleet Detail modal state
-  const [activeBusModal, setActiveBusModal] = useState<BusArmada | null>(null);
+  const [activeBusModal, setActiveBusModal] = useState<BusArmada | null>(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#/bus/')) {
+      const id = hash.replace('#/bus/', '');
+      return buses.find(b => b.id === id) || null;
+    }
+    return null;
+  });
 
   // FAQ accordion state
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
@@ -288,9 +661,62 @@ export default function PublicWebsite({
     pesan: ''
   });
   const [showFormSuccess, setShowFormSuccess] = useState(false);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const shareTimerRef = useRef<number | null>(null);
+  const formSuccessTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      if (formSuccessTimerRef.current !== null) window.clearTimeout(formSuccessTimerRef.current);
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    setShareToast(msg);
+    if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+    shareTimerRef.current = window.setTimeout(() => setShareToast(null), 3500);
+  };
+
+  const handleShareBlog = (blog: BlogPost) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}#/blog/${encodeURIComponent(blog.id)}`;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(shareUrl)
+        .then(() => showToast("Tautan artikel berhasil disalin!"))
+        .catch(() => {
+          try {
+            const tempInput = document.createElement('input');
+            tempInput.value = shareUrl;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast("Tautan artikel berhasil disalin!");
+          } catch (err) {
+            console.error('Gagal menyalin tautan:', err);
+          }
+        });
+    } else {
+      try {
+        const tempInput = document.createElement('input');
+        tempInput.value = shareUrl;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast("Tautan artikel berhasil disalin!");
+      } catch (err) {
+        console.error('Gagal menyalin tautan:', err);
+      }
+    }
+  };
 
   // Slideshow Hero Images (REAL INDONESIAN TOURIST DESTINATIONS SLIDESHOW)
-  const activeBackgrounds = heroBackgrounds.filter(bg => bg.isActive).map(bg => bg.foto);
+  const activeBackgrounds = heroBackgrounds
+    .filter(bg => bg.isActive)
+    .map(bg => sanitizeMediaUrl(bg.foto))
+    .filter(Boolean);
   const heroImages = activeBackgrounds.length > 0 ? activeBackgrounds : [
     baliImg,
     borobudurImg,
@@ -324,6 +750,89 @@ export default function PublicWebsite({
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setMobileMenuOpen(false);
   }, [currentSubPage]);
+
+  // ── TWO-WAY HASH ROUTING SYNC ─────────────────────────────────────────────
+  // 1. Sync React State -> Window URL Hash
+  useEffect(() => {
+    const currentHash = window.location.hash;
+
+    // Ignore workspace or admin panel hashes so we don't overwrite them
+    if (currentHash === '#/admin-abdi-transindo' || currentHash === '#/workspace') {
+      return;
+    }
+
+    let expectedHash = `#/${currentSubPage}`;
+    if (activeBlogDetail) {
+      expectedHash = `#/blog/${activeBlogDetail.id}`;
+    } else if (activeBusModal) {
+      expectedHash = `#/bus/${activeBusModal.id}`;
+    }
+
+    if (expectedHash === '#/home' && (currentHash === '#/' || currentHash === '')) {
+      // Treat #/, empty, and #/home as the same to prevent changing the URL to #/home if it's already #/
+      return;
+    }
+
+    if (currentHash !== expectedHash) {
+      window.location.hash = expectedHash;
+    }
+  }, [currentSubPage, activeBlogDetail?.id, activeBusModal?.id]);
+
+  // 2. Sync Window URL Hash -> React State (Handles back/forward & direct link loads)
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash;
+
+      // Let App.tsx handle admin and workspace routes first. We ignore them.
+      if (hash === '#/admin-abdi-transindo' || hash === '#/workspace') {
+        return;
+      }
+
+      if (hash.startsWith('#/blog/')) {
+        const id = decodeURIComponent(hash.replace('#/blog/', ''));
+        const foundBlog = blogs.find(b => b.id === id) || null;
+        setCurrentSubPage(prev => (prev !== 'blog' ? 'blog' : prev));
+        setActiveBlogDetail(prev => (prev?.id === foundBlog?.id ? prev : foundBlog));
+        setActiveBusModal(prev => (prev !== null ? null : prev));
+      } else if (hash.startsWith('#/bus/')) {
+        const id = decodeURIComponent(hash.replace('#/bus/', ''));
+        const foundBus = buses.find(b => b.id === id) || null;
+        setCurrentSubPage(prev => (prev !== 'kategori' ? 'kategori' : prev));
+        setActiveBusModal(prev => (prev?.id === foundBus?.id ? prev : foundBus));
+        setActiveBlogDetail(prev => (prev !== null ? null : prev));
+      } else {
+        const subPage = hash.replace('#/', '');
+        const validPages = ['home', 'kategori', 'tentang', 'blog', 'kontak', 'mitra'];
+        const targetPage = (validPages.includes(subPage) || subPage === '') ? (subPage || 'home') : 'home';
+
+        setCurrentSubPage(prev => (prev !== targetPage ? (targetPage as any) : prev));
+        setActiveBlogDetail(prev => (prev !== null ? null : prev));
+        setActiveBusModal(prev => (prev !== null ? null : prev));
+      }
+    };
+
+    // Run on mount or when async data loads
+    handleHashChange();
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [blogs, buses]);
+
+  // Keep activeBlogDetail object in sync with parent blogs list and increment view count when opened
+  useEffect(() => {
+    if (activeBlogDetail) {
+      const currentBlog = blogs.find(b => b.id === activeBlogDetail.id);
+      if (currentBlog && currentBlog.views !== activeBlogDetail.views) {
+        setActiveBlogDetail(currentBlog);
+      }
+    }
+  }, [blogs, activeBlogDetail?.id]);
+
+  useEffect(() => {
+    if (activeBlogDetail && onIncrementBlogViews) {
+      onIncrementBlogViews(activeBlogDetail.id);
+    }
+  }, [activeBlogDetail?.id]);
 
   // Show/hide scroll-to-top button based on scroll position
   useEffect(() => {
@@ -380,37 +889,63 @@ export default function PublicWebsite({
       icon: <Bus className="w-4 h-4" />,
       foto: bus50Seat,
       filterVal: "Big Bus"
+    },
+    {
+      name: "Luxury",
+      title: "Luxury Suite Class",
+      desc: "Layanan armada kelas premium bintang lima dengan spesifikasi termewah: sleeper seat ganda, ruang pertemuan mini, pantry pribadi, toilet suite, dan personal entertainment screen.",
+      seats: "9 - 21 Seat",
+      icon: <Crown className="w-4 h-4 text-brand-500" />,
+      foto: hiaceLuxury,
+      filterVal: "Luxury"
     }
   ];
 
-  const activeCategories = categoryMetadata.filter(cat =>
-    buses.some(bus => bus.kategori === cat.filterVal)
-  );
+  const activeCategories = useMemo(() => {
+    return categoryMetadata
+      .filter(cat => buses.some(bus => bus.kategori === cat.filterVal))
+      .map(cat => {
+        const matchingBus = buses.find(bus => bus.kategori === cat.filterVal);
+        return {
+          ...cat,
+          foto: matchingBus ? sanitizeMediaUrl(matchingBus.foto, cat.foto) : cat.foto
+        };
+      });
+  }, [buses]);
 
-  const activeBanners = banners.filter(b => b.status === 'Aktif');
-  const heroPromo = activeBanners.find(b => b.posisi === 'Hero Promo');
-  const sidebarPromo = activeBanners.find(b => b.posisi === 'Sidebar Blog');
+  const activeBanners = useMemo(() => banners.filter(b => b.status === 'Aktif'), [banners]);
+  const heroPromo = useMemo(() => activeBanners.find(b => b.posisi === 'Hero Promo'), [activeBanners]);
+  const sidebarPromo = useMemo(() => activeBanners.find(b => b.posisi === 'Sidebar Blog'), [activeBanners]);
 
-  // Trigger WhatsApp redirection
-  const handleWhatsAppTrigger = (typeText: string) => {
+  const handleWhatsAppTrigger = (_typeText: string) => {
     onIncrementAnalytics('bookingDirect');
-    const waNumber = '628211588758'; // Real admin WA
-    const preText = encodeURIComponent(`Halo Admin ABBATA WISATA, saya mengunjungi website Anda dan ingin bertanya mengenai ${typeText}. Mohon dibantu info ketersediaan armada dan jadwal sewa.`);
-    window.open(`https://wa.me/${waNumber}?text=${preText}`, '_blank');
+    const waNumber = '6281909659111'; // Real admin WA
+    const preText = encodeURIComponent(`Halo Admin ABBATA WISATA, saya mengunjungi website anda dan ingin bertanya mengenai sewa kendaraan.`);
+    window.open(`https://wa.me/${waNumber}?text=${preText}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contactForm.nama || !contactForm.telepon || !contactForm.pesan) return;
+    const nama = contactForm.nama.trim();
+    const email = contactForm.email.trim();
+    const telepon = contactForm.telepon.trim();
+    const subjek = contactForm.subjek.trim();
+    const pesan = contactForm.pesan.trim();
+
+    if (!nama || !telepon || !pesan) return;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+
+    const now = new Date();
+    const localTimestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
     const newMessage: ContactMessage = {
       id: `msg-${Date.now()}`,
-      nama: contactForm.nama,
-      email: contactForm.email || 'tanpa.email@domain.com',
-      telepon: contactForm.telepon,
-      subjek: contactForm.subjek || 'Pertanyaan Sewa Bus Pariwisata',
-      pesan: contactForm.pesan,
-      tanggal: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      nama,
+      email: email || 'tanpa.email@domain.com',
+      telepon,
+      subjek: subjek || 'Pertanyaan Sewa Bus Pariwisata',
+      pesan,
+      tanggal: localTimestamp,
       dibaca: false
     };
 
@@ -422,24 +957,24 @@ export default function PublicWebsite({
         "Accept": "application/json"
       },
       body: JSON.stringify({
-        Nama: contactForm.nama,
-        Email: contactForm.email || 'tanpa.email@domain.com',
-        Telepon: contactForm.telepon,
-        Subjek: contactForm.subjek || 'Pertanyaan Sewa Bus Pariwisata',
-        Pesan: contactForm.pesan,
+        Nama: nama,
+        Email: email || 'tanpa.email@domain.com',
+        Telepon: telepon,
+        Subjek: subjek || 'Pertanyaan Sewa Bus Pariwisata',
+        Pesan: pesan,
         Tanggal_Kirim: newMessage.tanggal
       })
     })
       .then(res => res.json())
-      .then(data => console.log("Form successfully forwarded to email:", data))
-      .catch(err => console.error("Error forwarding form to email:", err));
+      .catch(() => {});
 
     onAddMessage(newMessage);
     onIncrementAnalytics('kontakFormSubmit');
     setShowFormSuccess(true);
     setContactForm({ nama: '', email: '', telepon: '', subjek: '', pesan: '' });
 
-    setTimeout(() => {
+    if (formSuccessTimerRef.current !== null) window.clearTimeout(formSuccessTimerRef.current);
+    formSuccessTimerRef.current = window.setTimeout(() => {
       setShowFormSuccess(false);
     }, 5000);
   };
@@ -457,13 +992,13 @@ export default function PublicWebsite({
             </span>
             <span className="hidden md:flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-brand-400" />
-              <span>Pancoran, Jakarta Selatan</span>
+              <span>Limo, Depok</span>
             </span>
           </div>
           <div className="flex items-center gap-4">
             <a href="mailto:info.abditransindo@gmail.com" className="hover:text-brand-400 transition-colors">info.abditransindo@gmail.com</a>
             <span className="text-white/30">|</span>
-            <span className="font-bold text-brand-400">HOTLINE: +62 821-1588-758</span>
+            <span className="font-bold text-brand-400">HOTLINE: +62 819-0965-9111</span>
           </div>
         </div>
       </div>
@@ -537,6 +1072,13 @@ export default function PublicWebsite({
                 >
                   <Bus className="item-icon" />
                   <span>Big Bus Pariwisata</span>
+                </button>
+                <button
+                  onClick={() => { setCurrentSubPage('kategori'); setSelectedCategory('Luxury'); setActiveBlogDetail(null); onIncrementAnalytics('views'); }}
+                  className="nav-dropdown-item"
+                >
+                  <Crown className="item-icon text-brand-500" />
+                  <span>Luxury Suite Class</span>
                 </button>
               </div>
             </div>
@@ -696,6 +1238,7 @@ export default function PublicWebsite({
                 { cat: 'Mini Bus', label: 'Mini Bus (Hiace & Elf)', icon: <CarFront className="w-4 h-4" /> },
                 { cat: 'Medium Bus', label: 'Medium Bus Executive', icon: <Truck className="w-4 h-4" /> },
                 { cat: 'Big Bus', label: 'Big Bus Pariwisata', icon: <Bus className="w-4 h-4" /> },
+                { cat: 'Luxury', label: 'Luxury Suite Class', icon: <Crown className="w-4 h-4 text-brand-400" /> },
               ].map(item => (
                 <button
                   key={item.cat}
@@ -800,6 +1343,13 @@ export default function PublicWebsite({
                       placeholder="Cari kapasitas kursi atau jenis karoseri..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          setCurrentSubPage('kategori');
+                          onIncrementAnalytics('views');
+                        }
+                      }}
                       className="text-xs bg-transparent w-full focus:outline-none placeholder-slate-400 font-sans text-navy-950 font-bold"
                     />
                   </div>
@@ -830,7 +1380,7 @@ export default function PublicWebsite({
                 onClick={() => {
                   onIncrementBannerClick(heroPromo.id);
                   const encodedText = encodeURIComponent(`Halo, saya tertarik dengan Promo: ${heroPromo.judul}`);
-                  window.open(`https://wa.me/628211588758?text=${encodedText}`, '_blank');
+                  window.open(`https://wa.me/6281909659111?text=${encodedText}`, '_blank', 'noopener,noreferrer');
                 }}
                 className="bg-brand-50 text-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm border border-brand-100 flex flex-col sm:flex-row items-center justify-between gap-4 cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all relative overflow-hidden group"
               >
@@ -1084,8 +1634,10 @@ export default function PublicWebsite({
                     {/* Unique Curved Image Frame */}
                     <div className="relative overflow-hidden aspect-[16/10] bg-slate-100">
                       <img
-                        src={bus.foto}
+                        src={sanitizeMediaUrl(bus.foto)}
                         alt={bus.nama}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         referrerPolicy="no-referrer"
                       />
@@ -1170,6 +1722,8 @@ export default function PublicWebsite({
                       <img
                         src={cat.foto}
                         alt={cat.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         referrerPolicy="no-referrer"
                       />
@@ -1296,7 +1850,7 @@ export default function PublicWebsite({
 
               <div className="text-center max-w-xl mx-auto space-y-3 mb-8">
                 <span className="text-[11px] sm:text-xs font-black text-brand-500 tracking-[0.25em] block uppercase">TENTANG KAMI</span>
-                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-navy-950 tracking-tight">Kenapa Harus ABDI TRANSINDO?</h2>
+                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-navy-950 tracking-tight">Kenapa Harus ABBATA WISATA</h2>
                 <div className="w-20 h-1.5 brand-line mx-auto rounded-full mt-2"></div>
                 <p className="text-slate-500 text-xs sm:text-sm font-sans mt-3">
                   Profil dedikasi layanan transportasi yang amanah, modern, dan profesional.
@@ -1310,7 +1864,7 @@ export default function PublicWebsite({
                     Dengan semangat “Bangkit Bersama” di era 3 generasi, kami hadir untuk menjadi perusahaan transportasi yang diterima oleh lintas generasi (Milenial, GenZ, Gen Alpha) dengan mengedepankan nilai Amanah, Modern, dan Profesional.
                   </p>
                   <p className="text-xs sm:text-sm font-sans text-slate-550 leading-relaxed">
-                    ABDI Transindo menyediakan jasa layanan *one stop service transportation* di wilayah kerja Jabodetabek, Banten, Bandung, Semarang, Jogjakarta, Surabaya, Bali, Bandarlampung, hingga Palembang dengan jaminan keamanan transaksi resmi.
+                    ABBATA WISATA menyediakan jasa layanan one stop service transportation di wilayah kerja Jabodetabek, Banten, Bandung, Semarang, Jogjakarta, Surabaya, Bali, Bandarlampung, hingga Palembang dengan jaminan keamanan transaksi resmi.
                   </p>
                   <button
                     onClick={() => { setCurrentSubPage('tentang'); }}
@@ -1322,7 +1876,7 @@ export default function PublicWebsite({
 
                 <div className="rounded-2xl overflow-hidden shadow-md border border-slate-250 aspect-video">
                   <img
-                    src="https://images.unsplash.com/photo-1570125909232-eb263c188f7e?auto=format&fit=crop&q=80&w=800"
+                    src={heroImages[0] || "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?auto=format&fit=crop&q=80&w=800"}
                     alt="Tentang PT ABDI BANGKIT TRANSPORTINDO"
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
@@ -1420,15 +1974,16 @@ export default function PublicWebsite({
                   onClick={() => {
                     setCurrentSubPage('blog');
                     setActiveBlogDetail(blog);
-                    blog.views += 1;
                     onIncrementAnalytics('views');
                   }}
                   className="bg-slate-50 rounded-2xl border border-slate-200 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 overflow-hidden flex flex-col justify-between group cursor-pointer"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 border-b border-slate-200">
                     <img
-                      src={blog.foto}
+                      src={sanitizeMediaUrl(blog.foto)}
                       alt={blog.judul}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       referrerPolicy="no-referrer"
                     />
@@ -1569,7 +2124,7 @@ export default function PublicWebsite({
 
             {/* Filter Categories Selector Tabs */}
             <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2 border-b border-slate-200 pb-px mb-10">
-              {['Semua', 'City Car', 'Mini Bus', 'Medium Bus', 'Big Bus'].map((cat) => (
+              {['Semua', 'City Car', 'Mini Bus', 'Medium Bus', 'Big Bus', 'Luxury'].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
@@ -1593,11 +2148,9 @@ export default function PublicWebsite({
                     onClick={() => setActiveBusModal(bus)}
                   >
                     <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                      <img
-                        src={bus.foto}
-                        alt={bus.nama}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        referrerPolicy="no-referrer"
+                      <ImageCarousel
+                        images={[bus.foto, ...(bus.galeri || [])].filter(Boolean)}
+                        aspectRatioClass="w-full h-full"
                       />
 
                       <div className="absolute top-3 left-3 bg-navy-950 text-white font-bold text-[9px] px-2.5 py-1 rounded uppercase tracking-wider shadow-sm">
@@ -1691,23 +2244,23 @@ export default function PublicWebsite({
               <span className="text-[11px] sm:text-xs font-black text-brand-500 tracking-[0.25em] block uppercase">PROFIL PERUSAHAAN</span>
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-navy-950 tracking-tight">PT. ABDI BANGKIT TRANSPORTINDO</h2>
               <p className="text-brand-500 text-xs sm:text-sm font-extrabold uppercase tracking-widest max-w-xl mx-auto italic">
-                "Bergerak Dengan Amanah, Tumbuh Bersama Umat"
+                "Bergerak Dengan Amanah, Tumbuh Bersama "
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center relative z-10">
               <div className="space-y-4">
-                <h3 className="text-xl font-extrabold text-navy-950">Kenali ABDI TRANSINDO</h3>
+                <h3 className="text-xl font-extrabold text-navy-950">Kenali ABBATA WISATA</h3>
                 <p className="text-xs sm:text-sm font-sans text-slate-550 leading-relaxed">
                   Dengan semangat <strong>“Bangkit Bersama”</strong> di era 3 generasi, kami hadir untuk menjadi perusahaan transportasi yang diterima oleh lintas generasi (Milenial, GenZ, Gen Alpha) dengan amanah, modern, dan profesional.
                 </p>
                 <p className="text-xs sm:text-sm font-sans text-slate-550 leading-relaxed">
-                  ABDI Transindo menyediakan jasa layanan *one stop service transportation* di wilayah kerja Jabodetabek, Banten, Bandung, Semarang, Jogjakarta, Surabaya, Bali, Bandarlampung, hingga Palembang. Kami berkomitmen untuk selalu menghadirkan pelayanan terbaik, amanah, dan terpercaya bagi masyarakat Indonesia.
+                  ABBATA WISATA menyediakan jasa layanan one stop service transportation di wilayah kerja Jabodetabek, Banten, Bandung, Semarang, Jogjakarta, Surabaya, Bali, Bandarlampung, hingga Palembang. Kami berkomitmen untuk selalu menghadirkan pelayanan terbaik, amanah, dan terpercaya bagi masyarakat Indonesia.
                 </p>
               </div>
               <div className="rounded-2xl overflow-hidden shadow-md border border-slate-250 aspect-video">
                 <img
-                  src="https://images.unsplash.com/photo-1570125909232-eb263c188f7e?auto=format&fit=crop&q=80&w=800"
+                  src={heroImages[0] || "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?auto=format&fit=crop&q=80&w=800"}
                   alt="Tentang PT ABDI BANGKIT TRANSPORTINDO"
                   className="w-full h-full object-cover"
                   referrerPolicy="no-referrer"
@@ -1771,7 +2324,7 @@ export default function PublicWebsite({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {[
                 {
-                  title: "1. Transportasi Pariwisata",
+                  title: "Transportasi Pariwisata",
                   desc: "Mulai:",
                   items: [
                     "Minibus ( Hiace standart, Hiace Premio , elf long )",
@@ -1780,26 +2333,26 @@ export default function PublicWebsite({
                   ]
                 },
                 {
-                  title: "2. Shuttle dan Travel",
-                  desc: "Layanan Antar kota wilayah Jabodetabek ,bandarlampung,Metro,bandarjaya,Palembang",
+                  title: "Shuttle dan Travel",
+                  desc: "",
                   items: []
                 },
                 {
-                  title: "3. Antar jemput karyawan (AJK)",
+                  title: "Antar jemput karyawan (AJK)",
                   desc: "Layanan Operational perusahaan yang tepat waktu dan professional",
                   items: []
                 },
                 {
-                  title: "4. Event Dan Wedding Transport",
+                  title: "Event Dan Wedding Transport",
                   desc: "Transportasi khusus acara penting dan moment special",
                   items: []
                 }
               ].map((layanan, idx) => (
-                <div key={idx} className="bg-slate-50 p-6 rounded-2xl border border-slate-100 hover:border-brand-200 hover:shadow-md transition-all duration-300 space-y-3">
-                  <h4 className="font-extrabold text-navy-950 text-sm sm:text-base leading-snug">{layanan.title}</h4>
-                  <p className="text-xs text-slate-500 font-sans leading-relaxed">{layanan.desc}</p>
+                <div key={idx} className="bg-slate-50 p-6 rounded-2xl border border-slate-100 hover:border-brand-200 hover:shadow-md transition-all duration-300 space-y-3 text-center flex flex-col items-center justify-center">
+                  <h4 className="font-extrabold text-navy-950 text-sm sm:text-base leading-snug text-center">{layanan.title}</h4>
+                  {layanan.desc && <p className="text-xs text-slate-500 font-sans leading-relaxed text-center">{layanan.desc}</p>}
                   {layanan.items.length > 0 && (
-                    <ul className="space-y-1.5 pl-4 text-xs font-sans text-slate-600 list-disc">
+                    <ul className="space-y-1.5 text-xs font-sans text-slate-600 text-center">
                       {layanan.items.map((it, i) => (
                         <li key={i}>{it}</li>
                       ))}
@@ -1950,15 +2503,28 @@ export default function PublicWebsite({
               {activeBlogDetail ? (
                 /* Blog Detail Reading Sub-view */
                 <article className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6 animate-scale-up">
-                  <button
-                    onClick={() => setActiveBlogDetail(null)}
-                    className="text-brand-500 text-xs font-black uppercase tracking-wider flex items-center gap-1 hover:text-brand-600 mb-2 transition-colors"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Daftar Tips
-                  </button>
+                  <div className="flex justify-between items-center mb-2 gap-4">
+                    <button
+                      onClick={() => setActiveBlogDetail(null)}
+                      className="text-brand-500 text-xs font-black uppercase tracking-wider flex items-center gap-1 hover:text-brand-600 transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Daftar Tips
+                    </button>
+                    <button
+                      onClick={() => handleShareBlog(activeBlogDetail)}
+                      className="text-slate-500 hover:text-brand-500 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all border border-slate-200 hover:border-brand-200 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-brand-50/30 cursor-pointer shadow-sm active:scale-95"
+                      title="Salin Tautan Artikel"
+                    >
+                      <Share2 className="w-3.5 h-3.5" /> Bagikan Artikel
+                    </button>
+                  </div>
 
-                  <div className="aspect-video w-full rounded-xl overflow-hidden relative bg-slate-100">
-                    <img src={activeBlogDetail.foto} alt={activeBlogDetail.judul} className="w-full h-full object-cover" />
+                  <div className="aspect-video w-full rounded-xl overflow-hidden relative bg-slate-900">
+                    <ImageCarousel
+                      images={[activeBlogDetail.foto, ...(activeBlogDetail.galeri || [])].filter(Boolean)}
+                      aspectRatioClass="w-full h-full"
+                      objectFitClass="object-contain"
+                    />
                   </div>
 
                   <div className="space-y-2">
@@ -1974,8 +2540,8 @@ export default function PublicWebsite({
                     </h1>
                   </div>
 
-                  <div className="text-xs sm:text-sm text-slate-655 leading-relaxed font-sans space-y-4 whitespace-pre-wrap border-t border-slate-100 pt-6">
-                    {activeBlogDetail.konten}
+                  <div className="text-xs sm:text-sm text-slate-655 leading-relaxed font-sans space-y-4 border-t border-slate-100 pt-6">
+                    <BlogMarkdown content={activeBlogDetail.konten} />
                   </div>
                 </article>
               ) : (
@@ -1987,12 +2553,11 @@ export default function PublicWebsite({
                       className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-all grid grid-cols-1 md:grid-cols-12 gap-5 cursor-pointer group"
                       onClick={() => {
                         setActiveBlogDetail(blog);
-                        blog.views += 1;
                       }}
                     >
                       <div className="md:col-span-4 rounded-xl overflow-hidden aspect-[4/3] bg-slate-100">
                         <img
-                          src={blog.foto}
+                          src={sanitizeMediaUrl(blog.foto)}
                           alt={blog.judul}
                           className="w-full h-full object-cover group-hover:scale-105 duration-500"
                           referrerPolicy="no-referrer"
@@ -2000,10 +2565,23 @@ export default function PublicWebsite({
                       </div>
                       <div className="md:col-span-8 flex flex-col justify-between py-1">
                         <div className="space-y-2">
-                          <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                            <span className="font-extrabold text-brand-500 uppercase tracking-wider">{blog.penulis}</span>
-                            <span>•</span>
-                            <span>{blog.tanggal}</span>
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-brand-500 uppercase tracking-wider">{blog.penulis}</span>
+                              <span>•</span>
+                              <span>{blog.tanggal}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleShareBlog(blog);
+                              }}
+                              className="text-slate-400 hover:text-brand-500 hover:bg-slate-100 p-1.5 rounded-lg transition-all cursor-pointer"
+                              title="Salin Tautan Artikel"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                           <h3 className="font-extrabold text-sm sm:text-base leading-snug text-navy-950 group-hover:text-brand-500 transition-colors">
                             {blog.judul}
@@ -2029,7 +2607,7 @@ export default function PublicWebsite({
                   onClick={() => {
                     onIncrementBannerClick(sidebarPromo.id);
                     const linkText = encodeURIComponent(`Halo, saya melihat promo sidebar Anda: ${sidebarPromo.judul}`);
-                    window.open(`https://wa.me/628211588758?text=${linkText}`, '_blank');
+                    window.open(`https://wa.me/6281909659111?text=${linkText}`, '_blank', 'noopener,noreferrer');
                   }}
                   className="bg-white rounded-2xl p-5 border border-slate-200 shadow-md relative overflow-hidden group cursor-pointer text-center"
                 >
@@ -2039,7 +2617,7 @@ export default function PublicWebsite({
 
                   <div className="aspect-[4/3] rounded-xl overflow-hidden bg-slate-50">
                     <img
-                      src={sidebarPromo.foto}
+                      src={sanitizeMediaUrl(sidebarPromo.foto)}
                       alt={sidebarPromo.judul}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       referrerPolicy="no-referrer"
@@ -2072,10 +2650,10 @@ export default function PublicWebsite({
                 <h4 className="font-extrabold text-xs uppercase tracking-wider text-navy-900 pb-2.5 border-b border-slate-100">Tips Keselamatan Sewa</h4>
                 <div className="space-y-3.5 text-xs text-slate-600">
                   <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                    <strong>H-1 Keberangkatan:</strong> Pastikan Anda telah menukar kontak HP kru supir resmi yang bertugas demi kelancaran koordinasi titik penjemputan.
+                    <strong>H-1 Keberangkatan:</strong> pastikan anda mendapatkan detail kendaraan dan kru yang bertugas dari tim kami untuk kelancaran koordinasi titik dan jam penjemputan.
                   </div>
                   <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                    <strong>Toleransi Bagasi:</strong> Untuk tipe Big Bus pariwisata, kapasitas bagasi lambung muat hingga maksimal 5 motor matic atau 40 koper besar.
+                    <strong>Kapasitas Bagasi:</strong> untuk tipe big bus, kapasitas bagasi muat sampai dengan 25 koper besar
                   </div>
                 </div>
               </div>
@@ -2368,6 +2946,8 @@ export default function PublicWebsite({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  e.currentTarget.reset();
+                  setReviewRating(5);
                   alert("Terima kasih atas ulasan Anda! Kami akan memvalidasi ulasan perjalanan Anda segera sebelum diterbitkan secara resmi.");
                 }}
                 className="space-y-4 pt-2"
@@ -2403,13 +2983,18 @@ export default function PublicWebsite({
                       <option value="MiniBus">Mini Bus (Hiace / Elf)</option>
                       <option value="MediumBus">Medium Bus 31/35 Seat</option>
                       <option value="BigBus">Big Bus 47/59 Seat</option>
+                      <option value="Luxury">Luxury Suite Class</option>
                     </select>
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 block">Beri Penilaian Bintang *</label>
                     <div className="flex gap-1.5 pt-2 text-amber-500 cursor-pointer">
                       {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-5 h-5 fill-amber-500 text-amber-500 hover:scale-110 transition-transform" />
+                        <Star
+                          key={i}
+                          onClick={() => setReviewRating(i + 1)}
+                          className={`w-5 h-5 hover:scale-110 transition-transform ${i < reviewRating ? 'fill-amber-500 text-amber-500' : 'text-slate-300'}`}
+                        />
                       ))}
                     </div>
                   </div>
@@ -2584,13 +3169,13 @@ export default function PublicWebsite({
                   <div className="flex items-start gap-2.5">
                     <MapPin className="text-brand-500 w-5 h-5 mt-0.5 flex-shrink-0" />
                     <p className="leading-relaxed">
-                      Apartement Kalibata City Tower Kemuning, JL. TMP Kalibata Tower 1 No. 01, RT.9/RW.4, Kemuning, Pancoran, Jakarta Selatan, Jakarta 12750.
+                      Jalan Limo Raya No. 26 RT 003 RW 004, Kel Limo Kec Limo Depok 16515
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2.5">
                     <Mail className="text-brand-500 w-5 h-5 flex-shrink-0" />
-                    <span>info.abditransindo@gmail.com</span>
+                    <a href="mailto:info.abditransindo@gmail.com" className="hover:text-brand-600 transition-colors">info.abditransindo@gmail.com</a>
                   </div>
 
                   <div className="flex items-center gap-2.5">
@@ -2602,7 +3187,7 @@ export default function PublicWebsite({
                 {/* Google Maps Embed for real office location */}
                 <div className="rounded-xl h-48 overflow-hidden border border-slate-200 shadow-inner">
                   <iframe
-                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3966.11598462002!2d106.8324!3d-6.2558!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e69f3c7f1ef2b8f%3A0x4a475d4cf96582ff!2sApartemen%20Kalibata%20City!5e0!3m2!1sid!2sid!4v1717148000000!5m2!1sid!2sid"
+                    src="https://maps.google.com/maps?q=Jalan+Limo+Raya+No.+26,+Limo,+Depok+16515&t=&z=16&ie=UTF8&iwloc=&output=embed"
                     width="100%"
                     height="100%"
                     style={{ border: 0 }}
@@ -2628,11 +3213,9 @@ export default function PublicWebsite({
           <div className="bg-navy-900 border border-navy-800 text-slate-200 rounded-2xl p-5 sm:p-8 text-center space-y-4 max-w-4xl mx-auto shadow-xl relative overflow-hidden">
 
             <h2 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-white z-10 relative">
-              Butuh Penawaran Rinci Sewa Bus? Chat WA Admin Kami!
+              Untuk informasi lebih lanjut mengenai produk dan penawaran kami, silahkan hubungi Tim Admin kami!
             </h2>
-            <p className="text-navy-200 text-xs sm:text-sm font-sans max-w-xl mx-auto leading-relaxed z-10 relative">
-              Tim customer service pariwisata kami siap meladeni negosiasi harga, request snack box, koordinasi rute penjemputan, hingga survei kelayakan unit fisik langsung di Pool Pool terdekat.
-            </p>
+
 
             {/* EXCLUSIVE BOTTOM BUTTON (RESTRICTION COMPLIANCE) */}
             <div className="flex justify-center z-10 relative">
@@ -2663,6 +3246,7 @@ export default function PublicWebsite({
                 <li onClick={() => { setCurrentSubPage('kategori'); setSelectedCategory('Mini Bus'); }} className="hover:text-white transition-colors flex items-center gap-2"><CarFront className="w-3.5 h-3.5 text-brand-400" /> Mini Bus (Hiace & Elf)</li>
                 <li onClick={() => { setCurrentSubPage('kategori'); setSelectedCategory('Medium Bus'); }} className="hover:text-white transition-colors flex items-center gap-2"><Truck className="w-3.5 h-3.5 text-brand-400" /> Medium Bus Wisata</li>
                 <li onClick={() => { setCurrentSubPage('kategori'); setSelectedCategory('Big Bus'); }} className="hover:text-white transition-colors flex items-center gap-2"><Bus className="w-3.5 h-3.5 text-brand-400" /> Big Bus HDD / SHD</li>
+                <li onClick={() => { setCurrentSubPage('kategori'); setSelectedCategory('Luxury'); }} className="hover:text-white transition-colors flex items-center gap-2"><Crown className="w-3.5 h-3.5 text-brand-400" /> Luxury Suite Class</li>
               </ul>
             </div>
 
@@ -2706,8 +3290,12 @@ export default function PublicWebsite({
               Spesifikasi Lengkap Armada
             </h3>
 
-            <div className="aspect-[16/9] w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
-              <img src={activeBusModal.foto} alt={activeBusModal.nama} className="w-full h-full object-cover" />
+            <div className="aspect-[16/9] w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+              <ImageCarousel
+                images={[activeBusModal.foto, ...(activeBusModal.galeri || [])].filter(Boolean)}
+                aspectRatioClass="w-full h-full"
+                objectFitClass="object-contain"
+              />
             </div>
 
             <div className="space-y-3">
@@ -2727,14 +3315,10 @@ export default function PublicWebsite({
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 border-y border-dashed border-slate-200 py-4 text-xs font-sans text-slate-655">
+            <div className="border-y border-dashed border-slate-200 py-4 text-xs font-sans text-slate-655">
               <div>
                 <span className="text-slate-400 block pb-0.5">Kapasitas Kursi</span>
                 <strong className="text-navy-950">{activeBusModal.kapasitas} Penumpang</strong>
-              </div>
-              <div>
-                <span className="text-slate-400 block pb-0.5">Suspensi Sasis</span>
-                <strong className="text-navy-950">Air Suspension</strong>
               </div>
             </div>
 
@@ -2813,6 +3397,14 @@ export default function PublicWebsite({
           </svg>
         </button>
       </div>
+
+      {/* Toast Notification for Share Link */}
+      {shareToast && (
+        <div className="fixed bottom-24 right-6 bg-slate-900/90 backdrop-blur-sm text-white px-4.5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-2.5 z-[9999] animate-fade-in text-xs font-extrabold border border-slate-800 transition-all">
+          <span className="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></span>
+          <span>{shareToast}</span>
+        </div>
+      )}
 
     </div>
   );
