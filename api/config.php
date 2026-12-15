@@ -15,9 +15,9 @@ if (function_exists('header_remove')) {
     header_remove('X-Powered-By');
 }
 
-// Opsional: muat kredensial privat di luar public_html jika tersedia
+// Opsional: muat kredensial privat di luar public_html jika tersedia (aman terhadap open_basedir)
 $privateSecretsFile = dirname(__DIR__, 2) . '/abbata_secrets.php';
-if (is_readable($privateSecretsFile)) {
+if (@is_readable($privateSecretsFile)) {
     require_once $privateSecretsFile;
 }
 
@@ -67,16 +67,23 @@ if (isHttpsRequest()) {
     header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
 }
 
-// CORS ketat — HANYA origin yang terdaftar (tanpa fallback wildcard *)
+// CORS ketat — HANYA origin terdaftar atau same-host (tanpa fallback wildcard *)
 $allowed_origins = [
+    'https://pariwisata.abbata.com',
     'https://abbata.com',
     'https://www.abbata.com',
     'http://localhost:3000',
     'http://localhost:5173',
     'http://localhost:4173',
 ];
+$host = $_SERVER['HTTP_HOST'] ?? '';
+$sameOriginHttps = $host !== '' ? ('https://' . $host) : '';
+$sameOriginHttp  = $host !== '' ? ('http://' . $host) : '';
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if ($origin !== '' && in_array($origin, $allowed_origins, true)) {
+if (
+    $origin !== '' &&
+    (in_array($origin, $allowed_origins, true) || $origin === $sameOriginHttps || $origin === $sameOriginHttp)
+) {
     header("Access-Control-Allow-Origin: $origin");
     header('Vary: Origin');
     header('Access-Control-Allow-Credentials: true');
@@ -232,6 +239,10 @@ function isValidMediaUrl(string $url, bool $allowDataImage = true): bool {
     if ($url === '') {
         return true;
     }
+    // Data URI khusus gambar raster (prefix check agar tidak kena PCRE backtrack limit pada base64 besar)
+    if ($allowDataImage && preg_match('#^data:image/(jpeg|jpg|png|webp|gif);base64,#i', $url)) {
+        return strpos($url, '<') === false && strpos($url, '>') === false;
+    }
     // Tolak karakter kontrol atau traversal
     if (preg_match('/[\x00-\x1F\x7F]/', $url)) {
         return false;
@@ -243,10 +254,6 @@ function isValidMediaUrl(string $url, bool $allowDataImage = true): bool {
     // URL HTTP/HTTPS valid
     if (preg_match('#^https?://#i', $url)) {
         return filter_var($url, FILTER_VALIDATE_URL) !== false;
-    }
-    // Data URI khusus gambar raster (tolak SVG / HTML / JS)
-    if ($allowDataImage && preg_match('#^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$#i', $url)) {
-        return true;
     }
     return false;
 }

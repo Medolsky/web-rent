@@ -272,7 +272,7 @@ export const initialBanners: AdBanner[] = [
     judul: 'Promo Libur Sekolah: Diskon Sewa Bus 15%!',
     deskripsi: 'Khusus penyewaan unit Big Bus & Medium Bus selama bulan Juni-Juli 2026. Free souvenir merchandise pariwisata khas untuk seluruh siswa rombongan.',
     foto: 'https://images.unsplash.com/photo-1539635278303-d4002c07eae3?auto=format&fit=crop&q=90&w=1200',
-    link: 'https://wa.me/6281909659111?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20tertarik%20dengan%20Promo%20Libur%20Sekolah%20Diskon%2015%',
+    link: 'https://wa.me/628211588758?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20tertarik%20dengan%20Promo%20Libur%20Sekolah%20Diskon%2015%',
     posisi: 'Hero Promo',
     status: 'Aktif',
     klikCount: 54
@@ -282,7 +282,7 @@ export const initialBanners: AdBanner[] = [
     judul: 'Sewa Hiace Premio Mulai Rp 1.5 Juta per Hari',
     deskripsi: 'Harga net sewa harian all-in (armada, driver handal, bbm) khusus rute dalam kota Jabodetabek.',
     foto: 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&q=90&w=1200',
-    link: 'https://wa.me/6281909659111?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20ingin%20tanya%20sewa%20Hiace%20Premio%20mulai%201.5%20juta',
+    link: 'https://wa.me/628211588758?text=Halo%20Admin%20ABBATA%20WISATA,%20saya%20ingin%20tanya%20sewa%20Hiace%20Premio%20mulai%201.5%20juta',
     posisi: 'Sidebar Blog',
     status: 'Aktif',
     klikCount: 32

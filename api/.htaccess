@@ -1,5 +1,4 @@
-Options -Indexes -MultiViews
-ServerSignature Off
+Options -Indexes
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -9,7 +8,7 @@ ServerSignature Off
 </IfModule>
 
 # Blokir akses langsung ke config, file tersembunyi, SQL, arsip, log, dan script debug
-<FilesMatch "(^\.|\.(sql|zip|tar|gz|bak|old|txt|log|ini|env|sh)$|^(config|read_buses_php|test|test_db|test_val|fix_image_paths)\.php$)">
+<FilesMatch "(\.(sql|zip|tar|gz|bak|old|txt|log|ini|env|sh)$|^\.ht|^\.env|^(config|read_buses_php|test|test_db|test_val|fix_image_paths)\.php$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -19,7 +18,7 @@ ServerSignature Off
   </IfModule>
 </FilesMatch>
 
-# Security Headers khusus API
+# Security Headers khusus API (cPanel/LiteSpeed/Apache safe)
 <IfModule mod_headers.c>
   Header unset X-Powered-By
   Header always unset X-Powered-By

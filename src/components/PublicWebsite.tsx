@@ -77,7 +77,12 @@ const hiaceStandart = '/image/armada/hiace-standart.png';
 function sanitizeMediaUrl(url?: string, fallback: string = ''): string {
   if (!url || typeof url !== 'string') return fallback;
   const trimmed = url.trim();
-  if (!trimmed || /[\x00-\x1F\x7F]/.test(trimmed)) return fallback;
+  if (!trimmed) return fallback;
+  // Fast O(1) check untuk data URI gambar raster (hindari regex full-scan pada base64 puluhan MB)
+  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/[\x00-\x1F\x7F]/.test(trimmed)) return fallback;
   if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('..')) {
     return trimmed;
   }
@@ -88,9 +93,6 @@ function sanitizeMediaUrl(url?: string, fallback: string = ''): string {
     } catch {
       return fallback;
     }
-  }
-  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
-    return trimmed;
   }
   return fallback;
 }
@@ -919,7 +921,7 @@ export default function PublicWebsite({
 
   const handleWhatsAppTrigger = (_typeText: string) => {
     onIncrementAnalytics('bookingDirect');
-    const waNumber = '6281909659111'; // Real admin WA
+    const waNumber = '628211588758'; // Real admin WA
     const preText = encodeURIComponent(`Halo Admin ABBATA WISATA, saya mengunjungi website anda dan ingin bertanya mengenai sewa kendaraan.`);
     window.open(`https://wa.me/${waNumber}?text=${preText}`, '_blank', 'noopener,noreferrer');
   };
@@ -980,31 +982,23 @@ export default function PublicWebsite({
   };
 
   return (
-    <div className="font-sans min-h-screen bg-slate-50 text-slate-800 antialiased selection:bg-brand-500 selection:text-white relative overflow-hidden" id="public-website-view">
+    <div className="font-sans min-h-screen bg-slate-50 text-slate-800 antialiased selection:bg-brand-500 selection:text-white relative overflow-x-clip" id="public-website-view">
 
-      {/* 0. UTILITY SLIM TOP BAR */}
-      <div className="bg-navy-950 text-white/80 text-[11px] border-b border-navy-900/60 py-2.5 px-4 sm:px-6 lg:px-8 relative z-50">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
-          <div className="flex items-center gap-5">
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-brand-400" />
-              <span>Senin - Minggu: 08:00 - 17:00 WIB</span>
-            </span>
-            <span className="hidden md:flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-brand-400" />
-              <span>Limo, Depok</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-4">
-            <a href="mailto:info.abditransindo@gmail.com" className="hover:text-brand-400 transition-colors">info.abditransindo@gmail.com</a>
-            <span className="text-white/30">|</span>
-            <span className="font-bold text-brand-400">HOTLINE: +62 819-0965-9111</span>
+      {/* STICKY HEADER WRAPPER (UTILITY TOP BAR + NAVBAR) */}
+      <div className="sticky top-0 z-50">
+        {/* 0. UTILITY SLIM TOP BAR */}
+        <div className="bg-navy-950 text-white/80 text-[11px] border-b border-navy-900/60 py-2.5 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-7xl mx-auto flex justify-center sm:justify-end items-center gap-2">
+            <div className="flex items-center gap-4">
+              <a href="mailto:info.abditransindo@gmail.com" className="hover:text-brand-400 transition-colors">info.abditransindo@gmail.com</a>
+              <span className="text-white/30">|</span>
+              <span className="font-bold text-brand-400">HOTLINE: +62 821-1588-758</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* 1. JACKAL HOLIDAYS-STYLE DARK NAVBAR WITH DROPDOWNS */}
-      <nav className="sticky top-0 bg-navy-950 z-50 transition-all shadow-lg border-b border-navy-900/60 h-16">
+        {/* 1. JACKAL HOLIDAYS-STYLE DARK NAVBAR WITH DROPDOWNS */}
+        <nav className="bg-navy-950 transition-all shadow-lg border-b border-navy-900/60 h-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between">
           {/* Logo */}
           <div className="flex items-center cursor-pointer h-full py-1" onClick={() => { setCurrentSubPage('home'); setActiveBlogDetail(null); }}>
@@ -1146,7 +1140,8 @@ export default function PublicWebsite({
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
-      </nav>
+        </nav>
+      </div>
 
       {/* MOBILE SIDEBAR NAVIGATION */}
       {mobileMenuOpen && (
@@ -1380,7 +1375,7 @@ export default function PublicWebsite({
                 onClick={() => {
                   onIncrementBannerClick(heroPromo.id);
                   const encodedText = encodeURIComponent(`Halo, saya tertarik dengan Promo: ${heroPromo.judul}`);
-                  window.open(`https://wa.me/6281909659111?text=${encodedText}`, '_blank', 'noopener,noreferrer');
+                  window.open(`https://wa.me/628211588758?text=${encodedText}`, '_blank', 'noopener,noreferrer');
                 }}
                 className="bg-brand-50 text-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm border border-brand-100 flex flex-col sm:flex-row items-center justify-between gap-4 cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all relative overflow-hidden group"
               >
@@ -2607,7 +2602,7 @@ export default function PublicWebsite({
                   onClick={() => {
                     onIncrementBannerClick(sidebarPromo.id);
                     const linkText = encodeURIComponent(`Halo, saya melihat promo sidebar Anda: ${sidebarPromo.judul}`);
-                    window.open(`https://wa.me/6281909659111?text=${linkText}`, '_blank', 'noopener,noreferrer');
+                    window.open(`https://wa.me/628211588758?text=${linkText}`, '_blank', 'noopener,noreferrer');
                   }}
                   className="bg-white rounded-2xl p-5 border border-slate-200 shadow-md relative overflow-hidden group cursor-pointer text-center"
                 >
@@ -3168,9 +3163,14 @@ export default function PublicWebsite({
                 <div className="space-y-3.5 text-xs text-slate-600 font-sans">
                   <div className="flex items-start gap-2.5">
                     <MapPin className="text-brand-500 w-5 h-5 mt-0.5 flex-shrink-0" />
-                    <p className="leading-relaxed">
+                    <a
+                      href="https://maps.app.goo.gl/kvWwW2ow4mCBzjTu8"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="leading-relaxed hover:text-brand-600 transition-colors"
+                    >
                       Jalan Limo Raya No. 26 RT 003 RW 004, Kel Limo Kec Limo Depok 16515
-                    </p>
+                    </a>
                   </div>
 
                   <div className="flex items-center gap-2.5">
@@ -3187,7 +3187,7 @@ export default function PublicWebsite({
                 {/* Google Maps Embed for real office location */}
                 <div className="rounded-xl h-48 overflow-hidden border border-slate-200 shadow-inner">
                   <iframe
-                    src="https://maps.google.com/maps?q=Jalan+Limo+Raya+No.+26,+Limo,+Depok+16515&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3965.3!2d106.7756497!3d-6.3598289!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e69efe6af51175d%3A0x45dade6954cdd9e0!2sAbbata%20Wisata!5e0!3m2!1sid!2sid!4v1700000000000!5m2!1sid!2sid"
                     width="100%"
                     height="100%"
                     style={{ border: 0 }}

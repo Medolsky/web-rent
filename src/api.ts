@@ -37,7 +37,7 @@ async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
   body?: object,
   params?: Record<string, string>,
-  timeoutMs: number = 8000
+  timeoutMs: number = 20000
 ): Promise<T> {
   const base = BASE_URL.startsWith('http') ? BASE_URL : window.location.origin + BASE_URL;
   const url = new URL(`${base}/${endpoint}`);

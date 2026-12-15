@@ -1,16 +1,18 @@
-Options -Indexes -MultiViews
-ServerSignature Off
+Options -Indexes
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
 
-  # Teruskan header Authorization ke PHP-FPM / CGI
+  # Teruskan header Authorization ke PHP-FPM / CGI (cPanel / Rumahweb)
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-  # Blokir akses ke file/folder tersembunyi (.git, .env, .htaccess, dll)
-  RewriteRule "(^|/)\." - [F,L]
+  # Blokir akses ke file/folder tersembunyi kecuali .well-known (AutoSSL)
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+  # Jangan pernah rewrite endpoint /api/ ke index.html
+  RewriteCond %{REQUEST_URI} !^/api/
 
   # Jika file/folder benar-benar ada, langsung serve
   RewriteCond %{REQUEST_FILENAME} !-f
@@ -21,7 +23,7 @@ ServerSignature Off
 </IfModule>
 
 # Blokir akses langsung ke file sensitif, backup, arsip, source map, dan konfigurasi
-<FilesMatch "(^\.|\.(sql|zip|tar|gz|rar|7z|bak|old|orig|tmp|log|ini|sh|env|map|md)$|^(package(-lock)?|tsconfig|metadata|composer)\.(json|lock)$)">
+<FilesMatch "(\.(sql|zip|tar|gz|rar|7z|bak|old|orig|tmp|log|ini|sh|env|map|md)$|^\.ht|^\.env|^\.git|^(package(-lock)?|tsconfig|metadata|composer)\.(json|lock)$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -31,7 +33,7 @@ ServerSignature Off
   </IfModule>
 </FilesMatch>
 
-# HTTP Security Headers (OWASP / ZAP Hardening)
+# HTTP Security Headers (OWASP / ZAP Hardening — cPanel/LiteSpeed/Apache safe)
 <IfModule mod_headers.c>
   Header unset X-Powered-By
   Header always unset X-Powered-By
@@ -45,10 +47,12 @@ ServerSignature Off
   Header always set Cross-Origin-Resource-Policy "same-origin"
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; frame-src 'self' https://maps.google.com https://www.google.com; connect-src 'self' https://formsubmit.co; object-src 'none'; base-uri 'self'; form-action 'self' https://formsubmit.co; frame-ancestors 'self';"
+</IfModule>
 
-  # Jangan cache HTML utama agar pembaruan keamanan langsung aktif
-  <FilesMatch "\.(html|htm)$">
+# Jangan cache HTML utama agar pembaruan keamanan langsung aktif
+<FilesMatch "\.(html|htm)$">
+  <IfModule mod_headers.c>
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"
-  </FilesMatch>
-</IfModule>
+  </IfModule>
+</FilesMatch>
